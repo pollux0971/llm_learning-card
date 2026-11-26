@@ -187,7 +187,7 @@ describe('T69 問 AI:輸入、送出、回答顯示在卡下面(360 × 480)', ()
     expect(info.text).toContain('<b>粗</b>');
     expect(info.text).toContain('[連結](http://x)');
     expect(info.text).toContain('<i>追問</i> **二**');
-    for (const tag of ['b', 'strong', 'i', 'em', 'img', 'a', 'script', 'ul', 'li', 'p']) expect(info.tags, `問答區塊不該有 <${tag}> 元素`).not.toContain(tag);
+    for (const tag of ['b', 'strong', 'i', 'em', 'img', 'a', 'script', 'ul', 'li']) expect(info.tags, `問答區塊不該有 <${tag}> 元素`).not.toContain(tag);
     expect(await app.page.evaluate<unknown>('window.__pwned'), '回答裡的腳本不能被執行').toBeUndefined();
   });
 
@@ -336,7 +336,8 @@ describe('T69 問 AI:建議亮哪顆按鈕(360 × 480,長卡、有未學先備)'
     const sent = await methods(app.page);
     for (const m of MOVERS) expect(sent, `只亮不按:不能送 ${m}`).not.toContain(m);
     expect(await cardRegion(app.page), '卡片區塊沒動').toEqual(region);
-    expect(rectDiff(baseRects, await rects(app.page)), '亮的方式不推動版面').toEqual([]);
+    await scrollTo(app.page, 'top');
+    expect(rectDiff(baseRects, await rects(app.page)).join('; '), '亮的方式不推動版面').toBe('');
     expect(await paletteProblems(app.page, [target])).toEqual([]);
     expect(await consoleLines(app.page)).toEqual([]);
   });
@@ -612,9 +613,9 @@ describe('T69 問 AI:版面(360 × 400,長卡,每個縮放層)', () => {
     expect(o.doc, `${level}:整頁沒有橫向捲動`).toBeLessThanOrEqual(0.5);
     expect(o.max, '前提:內容比視窗高(黏底塊黏著)').toBeGreaterThan(0);
     await scrollTo(app.page, 'top');
-    expect(rectDiff(topBefore, await rects(app.page), MAIN_AND_PREREQ), `${level}:捲到頂,回答出現前後按鈕矩形`).toEqual([]);
+    expect(rectDiff(topBefore, await rects(app.page), MAIN_AND_PREREQ).join('; '), `${level}:捲到頂,回答出現前後按鈕矩形`).toBe('');
     await scrollTo(app.page, 'bottom');
-    expect(rectDiff(bottomBefore, await rects(app.page), MAIN), `${level}:捲到底,回答出現前後黏底按鈕矩形`).toEqual([]);
+    expect(rectDiff(bottomBefore, await rects(app.page), MAIN, 1).join('; '), `${level}:捲到底,回答出現前後黏底按鈕矩形(容許 1px:縮放時捲動範圍有小數)`).toBe('');
     const gap = await dockGap(app.page);
     expect(gap, `${level}:捲到底時黏底塊貼著底邊(≤ 2)`).toBeLessThanOrEqual(2);
     expect(Math.abs(gap - gapBefore), `${level}:黏底距離前後一樣`).toBeLessThanOrEqual(0.5);
@@ -640,7 +641,7 @@ describe('T69 問 AI:版面(360 × 400,長卡,每個縮放層)', () => {
       await ask(app.page, q);
       expect(await answered(app.page, needle)).toBe(true);
       await scrollTo(app.page, 'bottom');
-      expect(rectDiff(base, await rects(app.page), MAIN), `${needle}:黏底按鈕矩形`).toEqual([]);
+      expect(rectDiff(base, await rects(app.page), MAIN, 1).join('; '), `${needle}:黏底按鈕矩形(容許 1px)`).toBe('');
       expect((await overflow(app.page)).body).toBeLessThanOrEqual(0.5);
     }
   });

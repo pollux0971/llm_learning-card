@@ -165,7 +165,7 @@ export async function typeInto(page: GalleryPage, text: string): Promise<boolean
   return page.evaluate<boolean>(`(() => {
     const el = ${INPUT};
     if (!el) return false;
-    el.focus();
+    el.focus({ preventScroll: true });
     el.select();
     el.value = ${JSON.stringify(text)};
     el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -267,7 +267,7 @@ export const rects = (page: GalleryPage): Promise<Rects> =>
     return out;
   })()`);
 
-export function rectDiff(before: Rects, after: Rects, labels?: readonly string[]): string[] {
+export function rectDiff(before: Rects, after: Rects, labels?: readonly string[], tolerance = 0.01): string[] {
   const out: string[] = [];
   for (const label of labels ?? Object.keys(before)) {
     const was = before[label];
@@ -276,7 +276,7 @@ export function rectDiff(before: Rects, after: Rects, labels?: readonly string[]
       out.push(`「${label}」前後要都在畫面上`);
       continue;
     }
-    if (was.some((v, i) => Math.abs(v - now[i]!) > 0.01)) out.push(`「${label}」動了:前 [${was.map((v) => v.toFixed(2)).join(', ')}] 後 [${now.map((v) => v.toFixed(2)).join(', ')}]`);
+    if (was.some((v, i) => Math.abs(v - now[i]!) > tolerance)) out.push(`「${label}」動了:前 [${was.map((v) => v.toFixed(2)).join(', ')}] 後 [${now.map((v) => v.toFixed(2)).join(', ')}]`);
   }
   return out;
 }
