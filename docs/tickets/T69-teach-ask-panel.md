@@ -4,7 +4,7 @@ deps: [T68]
 touches: [apps/teach-card/src/teach-session.ts, apps/teach-card/src/App.svelte, apps/teach-card/src/AskPanel.svelte]
 cpu: heavy
 budget_usd: 3
-status: todo
+status: dispatched
 owner: worker-claude
 must_catch:
   - 回答顯示在卡片上面或蓋掉卡片內容 「顯示在卡下面、卡本身不變」那條必須紅(卡片區塊的 outerHTML 前後一樣)
@@ -21,6 +21,7 @@ must_catch:
   - 輸入框拿掉焦點後鍵盤快捷鍵(下一個等)失效或在輸入框打字時觸發快捷鍵 鍵盤那條必須紅
   - 等待回答時按「下一個」拿到 busy,或換卡之後晚到的回答出現在新卡 送出中那條必須紅
   - back 且 highlight 是 null 時沒有「AI 建議先複習基礎。」那行,或四種錯誤字樣與定案不同 訊息那條必須紅
+  - deepen 進行中(正在產生更深入的卡片)時輸入框或「問」按鈕沒停用、沒顯示「正在產生更深入的卡片,好了再問。」、或送出後什麼都沒發生 deepen 進行中那條必須紅
   - 實作動到 touches 以外的檔 不動的地方那條 diff 必須有輸出
 ---
 
@@ -114,3 +115,8 @@ npm run boundaries
 一個,從 `/data/python/llm_learning-cards-workers` 開,基底是 T68 合併後的 main 加 T69 紅測試。同一時間只給一個 agent。派工歸協調者。
 落點:`apps/teach-card/src/`。R2:跟 T68 的 touches 不相交,但 T68 先合,T69 後派。
 真的 learning/ 開工、收工各量一次,前後要相同(不寫死數字)。
+
+## 派工前補充(協調者,2026-11-27,顧問 -ca 裁)
+
+- **deepen 進行中**(畫面正在「產生更深入的卡片」):T68 的 `teach.ask` 此時回 `bad-request`。畫面要:(1) 輸入框與「問」按鈕停用;(2) 顯示一行固定字樣「正在產生更深入的卡片,好了再問。」;(3) 停用就不送出,不能送出後什麼都沒發生。deepen 結束後輸入恢復可用、字樣消失;這一行出現與消失不推動任何按鈕(矩形差 0)。紅測試:渲染測試 + 假 client 回 deepen 進行中的 view。
+- 使用者在等這個功能(I4 試用因此暫停),優先序最高。
