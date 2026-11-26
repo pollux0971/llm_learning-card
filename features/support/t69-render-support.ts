@@ -42,14 +42,14 @@ export const TEXT = {
 } as const;
 
 export interface AskReply {
-  answer?: string;
-  provisional?: boolean;
-  suggestion?: 'continue' | 'deepen' | 'back' | 'none';
-  highlight?: 'next' | 'deepen' | { prereq: string } | null;
-  followups?: string[];
-  error?: 'unreadable' | 'no-model' | 'budget' | 'failed';
+  answer?: string | undefined;
+  provisional?: boolean | undefined;
+  suggestion?: 'continue' | 'deepen' | 'back' | 'none' | undefined;
+  highlight?: 'next' | 'deepen' | { prereq: string } | null | undefined;
+  followups?: string[] | undefined;
+  error?: 'unreadable' | 'no-model' | 'budget' | 'failed' | undefined;
   /** 側車自己的訊息(T68 的字樣);畫面要用工單定案的字樣,不是這一句 */
-  message?: string;
+  message?: string | undefined;
 }
 
 export const INIT_SCRIPT = String.raw`(() => {
