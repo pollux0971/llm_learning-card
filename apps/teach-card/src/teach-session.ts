@@ -10,9 +10,30 @@ export const BUSY_MESSAGE = '考試卡還在用複習程式,稍等一下。';
 export const FINISHED_MESSAGE = '這個類別已經學完了。可以考慮補充更多素材。';
 export const POLL_INTERVAL_MS = 500;
 export const GENERATING_MESSAGE = '正在產生更深入的卡片,可能要等幾十秒。';
+/** 問 AI(ADR-086、T69)的固定字樣。畫面不顯示側車自己的訊息。 */
+export const ASKING_MESSAGE = '問中…';
+export const ASK_DEEPEN_MESSAGE = '正在產生更深入的卡片,好了再問。';
+export const ASK_PROVISIONAL = '暫定';
+export const ASK_REVIEW_BASICS = 'AI 建議先複習基礎。';
+export const ASK_ERROR_TEXT = {
+  unreadable: '這次的回答讀不懂,請再問一次。',
+  'no-model': '現在沒有可用的 AI,卡片照常能用。',
+  budget: '今天的 AI 額度用完了,明天再問。',
+  failed: '沒問成,請再問一次。',
+} as const;
+export type AskErrorKind = keyof typeof ASK_ERROR_TEXT;
+export const ASK_MAX_FOLLOWUPS = 3;
+
+export type AskLit = 'next' | 'deepen' | { prereq: string };
+
+/** 問答區塊要顯示的東西。只在視窗記憶體裡。 */
+export type AskShown =
+  | { kind: 'answer'; answer: string; provisional: boolean; followups: string[]; reviewBasics: boolean }
+  | { kind: 'error'; error: AskErrorKind; text: string };
 
 export interface TeachSessionDeps {
-  client: Pick<ReviewClient, 'teachOpen' | 'teachNext' | 'teachSwitch' | 'teachPrereq' | 'teachDeepen' | 'teachPoll' | 'teachCancel' | 'teachBack' | 'teachLoad' | 'onWait'>;
+  client: Pick<ReviewClient, 'teachOpen' | 'teachNext' | 'teachSwitch' | 'teachPrereq' | 'teachDeepen' | 'teachPoll' | 'teachCancel' | 'teachBack' | 'teachLoad' | 'onWait'> &
+    Partial<Pick<ReviewClient, 'teachAsk' | 'teachAskPoll'>>;
   fs: Pick<LearningFs, 'read' | 'assetUrl'>;
   storage: { getItem(key: string): string | null; setItem(key: string, value: string): void };
   /** 輪詢間隔用的注入等待。main.ts 給。這裡不自己計時。 */
@@ -65,6 +86,14 @@ export interface TeachView {
   canRetry: boolean;
   /** 讀不到或欄位壞掉是 undefined,畫面不顯示提示。 */
   load: { learnedToday: number; dueTomorrow: number } | undefined;
+  /** 問 AI:送出中(問中…)。 */
+  asking: boolean;
+  /** 卡片畫面、沒在生成、沒在問才能送。 */
+  canAsk: boolean;
+  /** 沒有回答或換卡後是 undefined。 */
+  ask: AskShown | undefined;
+  /** 建議亮哪一顆。只亮不按。 */
+  askLit: AskLit | undefined;
 }
 
 type Mode = 'loading' | 'card' | 'finished' | 'categories' | 'error';
@@ -93,6 +122,45 @@ function parseLoad(value: unknown): LoadNumbers | undefined {
   return { learnedToday: rec.learnedToday, dueTomorrow: rec.dueTomorrow };
 }
 
+function isErrorKind(value: unknown): value is AskErrorKind {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ASK_ERROR_TEXT, value);
+}
+
+function parseLit(value: unknown): AskLit | undefined {
+  if (value === 'next' || value === 'deepen') return value;
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const prereq = (value as Record<string, unknown>).prereq;
+    if (typeof prereq === 'string' && prereq !== '') return { prereq };
+  }
+  return undefined;
+}
+
+/** 壞掉、缺欄位一律當 failed:不猜、不亮。 */
+function parseAsk(value: unknown): { shown: AskShown; lit: AskLit | undefined } {
+  const failed = { shown: { kind: 'error', error: 'failed', text: ASK_ERROR_TEXT.failed } as AskShown, lit: undefined };
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return failed;
+  const rec = value as Record<string, unknown>;
+  if (rec.error !== undefined) {
+    const error: AskErrorKind = isErrorKind(rec.error) ? rec.error : 'failed';
+    return { shown: { kind: 'error', error, text: ASK_ERROR_TEXT[error] }, lit: undefined };
+  }
+  if (typeof rec.answer !== 'string') return failed;
+  const lit = parseLit(rec.highlight);
+  const followups = Array.isArray(rec.followups)
+    ? rec.followups.filter((item): item is string => typeof item === 'string' && item.trim() !== '').slice(0, ASK_MAX_FOLLOWUPS)
+    : [];
+  return {
+    shown: {
+      kind: 'answer',
+      answer: rec.answer,
+      provisional: rec.provisional === true,
+      followups,
+      reviewBasics: rec.suggestion === 'back' && lit === undefined,
+    },
+    lit,
+  };
+}
+
 function categoryLabel(row: ServerRow, current: boolean): string {
   const count = row.remaining === 0 ? '學完了' : `剩 ${row.remaining} 張`;
   const body = row.requireRaw ? `${row.name} · 需要素材 · ${count}` : `${row.name} · ${count}`;
@@ -111,6 +179,8 @@ export function createTeachSession(deps: TeachSessionDeps): {
   chooseCategory(id: string): Promise<void>;
   followPrereq(index: number): Promise<void>;
   retry(): Promise<void>;
+  /** 問 AI。空白不送;送出中、生成中、不在卡片畫面不送。要不要 trim 由呼叫端決定(追問逐字)。 */
+  ask(question: string): Promise<void>;
   /** 視窗拿到焦點時重拿今日負擔。失敗安靜:不改 view、promise 不 reject。 */
   refreshLoad(): Promise<void>;
   categoryNameOf(id: string): string;
@@ -135,6 +205,10 @@ export function createTeachSession(deps: TeachSessionDeps): {
   let deepenError: string | undefined;
   let load: LoadNumbers | undefined;
   let generation = 0;
+  let asking = false;
+  let askShown: AskShown | undefined;
+  let askLit: AskLit | undefined;
+  let askGeneration = 0;
   let gate: Promise<void> = Promise.resolve();
   const changeListeners: Array<() => void> = [];
 
@@ -187,7 +261,24 @@ export function createTeachSession(deps: TeachSessionDeps): {
       message: mode === 'finished' ? FINISHED_MESSAGE : mode === 'error' ? message : undefined,
       canRetry: mode === 'error',
       load,
+      asking,
+      canAsk: cardScreen && !generating && !asking,
+      ask: cardScreen ? askShown : undefined,
+      askLit: cardScreen ? askLit : undefined,
     };
+  }
+
+  /** 換卡、關窗:問答與亮全清,在路上的輪詢作廢(晚到的回答丟掉)。 */
+  function clearAsk(): void {
+    askGeneration += 1;
+    asking = false;
+    askShown = undefined;
+    askLit = undefined;
+  }
+
+  /** 按任何按鈕:亮收掉,回答留著。 */
+  function dismissLit(): void {
+    askLit = undefined;
   }
 
   function clearBusy(): void {
@@ -217,6 +308,7 @@ export function createTeachSession(deps: TeachSessionDeps): {
     clearBusy();
     message = undefined;
     deepenError = undefined;
+    if (raw.card === null || card === undefined || raw.card.id !== card.id) clearAsk();
     if (raw.card === null) {
       card = undefined;
       cardText = undefined;
@@ -244,8 +336,11 @@ export function createTeachSession(deps: TeachSessionDeps): {
     pending = action;
     inFlight = true;
     controlsDisabled = true;
+    dismissLit();
     try {
-      await apply(await invoke(action));
+      const raw = await invoke(action);
+      clearAsk();
+      await apply(raw);
     } catch (err) {
       showError(reviewErrorText(err));
     } finally {
@@ -315,6 +410,47 @@ export function createTeachSession(deps: TeachSessionDeps): {
     }
   }
 
+  async function ask(question: string): Promise<void> {
+    if (question.trim() === '') return;
+    const { teachAsk, teachAskPoll } = deps.client;
+    if (!teachAsk || !teachAskPoll) return;
+    if (mode !== 'card' || generating || asking) return;
+    const gen = (askGeneration += 1);
+    asking = true;
+    askShown = undefined;
+    askLit = undefined;
+    emitChange();
+    const finish = (shown: AskShown, lit: AskLit | undefined): void => {
+      asking = false;
+      askShown = shown;
+      askLit = lit;
+    };
+    try {
+      let raw = (await teachAsk(question)) as Record<string, unknown>;
+      while (raw.ask === undefined) {
+        if (gen !== askGeneration) return;
+        await deps.pause(POLL_INTERVAL_MS);
+        if (gen !== askGeneration) return;
+        raw = (await teachAskPoll()) as Record<string, unknown>;
+        if (gen !== askGeneration) return;
+        if (raw.asking !== true && raw.ask === undefined) throw new Error('ask poll without result');
+      }
+      if (gen !== askGeneration) return;
+      const view = raw as unknown as ServerView;
+      if (view.card != null && view.card.id !== card?.id) {
+        // 回應的卡不是現在這張:畫面跟上,問答不留。
+        await apply(view);
+        return;
+      }
+      const parsed = parseAsk(raw.ask);
+      finish(parsed.shown, parsed.lit);
+    } catch {
+      if (gen !== askGeneration) return;
+      finish({ kind: 'error', error: 'failed', text: ASK_ERROR_TEXT.failed }, undefined);
+    }
+    emitChange();
+  }
+
   function categoryNameOf(id: string): string {
     const row = rows.find((item) => item.id === id);
     return row === undefined ? id : row.name;
@@ -329,11 +465,13 @@ export function createTeachSession(deps: TeachSessionDeps): {
     next: () => {
       if (generating) return Promise.resolve();
       deepenError = undefined;
+      dismissLit();
       return run({ kind: 'next' });
     },
     deepen: async () => {
       if (generating) return;
       deepenError = undefined;
+      dismissLit();
       generating = true;
       controlsDisabled = true;
       const gen = (generation += 1);
@@ -373,6 +511,7 @@ export function createTeachSession(deps: TeachSessionDeps): {
     back: async () => {
       if (generating) return;
       deepenError = undefined;
+      dismissLit();
       try {
         const raw = (await deps.client.teachBack()) as unknown as ServerView;
         await apply(raw);
@@ -387,13 +526,16 @@ export function createTeachSession(deps: TeachSessionDeps): {
     },
     openCategories: () => {
       if (generating) return;
+      dismissLit();
       mode = 'categories';
     },
     cancelCategories: () => {
+      dismissLit();
       restoreList();
     },
     chooseCategory: (id: string) => {
       if (generating) return Promise.resolve();
+      dismissLit();
       if (id === category) {
         restoreList();
         return Promise.resolve();
@@ -404,6 +546,7 @@ export function createTeachSession(deps: TeachSessionDeps): {
       if (generating) return Promise.resolve();
       return run({ kind: 'prereq', index });
     },
+    ask,
     retry: () => (pending === undefined ? Promise.resolve() : run(pending)),
     refreshLoad,
     categoryNameOf,
