@@ -7,6 +7,7 @@
 
   let draft = $state('');
   const disabled = $derived(!view.canAsk);
+  const statusText = $derived(view.generating ? ASK_DEEPEN_MESSAGE : view.asking ? ASKING_MESSAGE : undefined);
 
   function submitDraft(): void {
     if (disabled) return;
@@ -30,22 +31,18 @@
   }
 </script>
 
-<section class="ask">
+<section class="ask" class:tight={!view.ask}>
   <div class="row">
-    <div class="field">
+    <!-- 狀態字蓋在輸入框裡面(輸入框停用時才出現):不佔高度,出現、消失都不推動下面的按鈕。 -->
+    <div class="field" class:busy={statusText !== undefined}>
       <HudField>
         <input type="text" placeholder="問這張卡…" bind:value={draft} {disabled} onkeydown={onKeydown} autocomplete="off" />
       </HudField>
+      {#if statusText !== undefined}
+        <p class="status">{statusText}</p>
+      {/if}
     </div>
     <HudButton onclick={submitDraft} {disabled}>問</HudButton>
-  </div>
-  <!-- 固定高度的槽:「問中…」與「正在產生…」出現、消失都不推動下面的東西。 -->
-  <div class="slot">
-    {#if view.generating}
-      <p class="status">{ASK_DEEPEN_MESSAGE}</p>
-    {:else if view.asking}
-      <p class="status">{ASKING_MESSAGE}</p>
-    {/if}
   </div>
   {#if view.ask}
     <div class="ask-panel">
@@ -73,8 +70,13 @@
 
 <style>
   .ask {
-    margin-top: 0.75rem;
+    /* 短卡:按鈕列離內文下緣要在 60 px 內(T47 c)。輸入列自己 45 px 高,所以下緣吃進按鈕列上方的 margin。 */
+    margin: 0.25rem 0 0;
     min-width: 0;
+  }
+  /* 還沒有回答:吃進按鈕列上方的 margin。有回答時不吃,最後一行才不會被黏底塊蓋住。 */
+  .ask.tight {
+    margin-bottom: -0.75rem;
   }
   .row {
     display: flex;
@@ -82,22 +84,25 @@
     gap: 0.5rem;
   }
   .field {
+    position: relative;
     flex: 1 1 auto;
     min-width: 0;
   }
-  .slot {
-    height: 1.25rem;
-    margin-top: 0.25rem;
-    overflow: hidden;
-  }
   .status {
+    position: absolute;
+    inset: 0 0.6rem 0 calc(0.6rem + 1px);
+    display: flex;
+    align-items: center;
     margin: 0;
-    height: 1.25rem;
-    line-height: 1.25rem;
     font-size: 0.85rem;
     color: var(--hud-text);
     white-space: nowrap;
     overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  .field.busy :global(input::placeholder) {
+    color: transparent;
   }
   .ask-panel {
     min-width: 0;
