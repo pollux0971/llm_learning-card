@@ -70,6 +70,8 @@ interface Phase6State {
   before: Record<string, string> | undefined;
   openedCard: string | undefined;
   asked: { question: string; done: Obj; ask: AskPayload | undefined }[];
+  /** 場景裡按過「下一個」(畫面那一側要照做) */
+  pressedNext: boolean;
 }
 
 const states = new WeakMap<LearningWorld, Phase6State>();
@@ -99,6 +101,7 @@ Before({ tags: TAGS }, function (this: LearningWorld) {
     before: undefined,
     openedCard: undefined,
     asked: [],
+    pressedNext: false,
   });
 });
 
@@ -193,7 +196,14 @@ function requests(world: LearningWorld): { n: number; via: string; prompt: strin
     .map((l) => JSON.parse(l) as { n: number; via: string; prompt: string });
 }
 
+/** 畫面那一半(teach-card-phase6-screen.steps.ts)重播側車這一半記下的東西 */
+export function phase6Recorded(world: LearningWorld): { asked: { question: string; ask: AskPayload | undefined }[]; unlearnedPrereq: boolean; pressedNext: boolean } {
+  const s = st(world);
+  return { asked: s.asked.map((a) => ({ question: a.question, ask: a.ask })), unlearnedPrereq: s.unlearnedPrereq, pressedNext: s.pressedNext };
+}
+
 export async function phase6PressNext(world: LearningWorld): Promise<void> {
+  st(world).pressedNext = true;
   await ensureOpen(world);
   const res = await send(world, 'teach.next');
   assert.equal(res['ok'], true, `teach.next 要照常執行:${JSON.stringify(res)}`);
