@@ -1,6 +1,7 @@
 /**
  * T69(07 phase-6 下半,「問 AI」的畫面)渲染測試的共用零件。測試 agent 寫;開發 worker 不改。
- * 純輔助模組(沒有 vitest / cucumber 相依):`apps/teach-card/src/t69-ask-render.test.ts` 與 `features/steps/teach-card-phase6-screen.steps.ts` 都 import 它。
+ * 純輔助模組(沒有 vitest / cucumber 相依):`apps/teach-card/src/t69-ask-render.test.ts` 與 `features/steps/teach-card-phase6-screen.steps.ts` 都 import 它
+ * (放在 apps/teach-card/src:boundaries 不准 07 import features/,步驟檔 import apps/ 是允許的)。
  * 工單:docs/tickets/T69-teach-ask-panel.md。規格:features/07-teach-card/phase-6.feature、ADR-086。
  *
  * 做法同 t67-load-render.test.ts:`openApp(apps/teach-card, { viewport, ready, initScript })` = 單獨的 vite dev server + 真的側車
@@ -22,9 +23,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openApp, type GalleryPage } from '../../packages/ui-shared/src/hud/render-test-support.js';
+import { openApp, type GalleryPage } from '../../../packages/ui-shared/src/hud/render-test-support.js';
 
-export const TEACH_DIR = join(import.meta.dirname, '../../apps/teach-card');
+export const TEACH_DIR = join(import.meta.dirname, '..');
 export const WIDE = { width: 360, height: 480 } as const;
 export const SMALL = { width: 360, height: 400 } as const;
 

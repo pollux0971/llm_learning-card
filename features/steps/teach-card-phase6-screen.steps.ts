@@ -4,7 +4,7 @@
  *
  * 接真的零件:真的 `App.svelte`(vite dev server + headless Chrome,`openApp`)+ 真的側車(單獨執行用的暫存複本)。
  * 「側車回了什麼」不是手寫的:T68 那一半的步驟已經對**真的側車子行程**(假雲端)問過,把每一輪的問題與 `teach.ask.poll` 回的 `ask` 記下來;
- * 這裡把那些**真實的回應**重播給畫面(攔截層 `features/support/t69-render-support.ts` 的 INIT_SCRIPT 把 `teach.ask` / `teach.ask.poll` 換成重播),
+ * 這裡把那些**真實的回應**重播給畫面(攔截層 `apps/teach-card/src/t69-render-support.ts` 的 INIT_SCRIPT 把 `teach.ask` / `teach.ask.poll` 換成重播),
  * 在畫面上打同樣的問題、按「問」,然後量畫面。所以場景的 Given / When 驅動側車,Then 量「那個側車回應被畫成什麼樣子」。
  * 畫面重播在第一個畫面類的 Then 才起(Chrome 是重活),之後同一個場景共用同一個頁面。
  *
@@ -42,7 +42,7 @@ import {
   type AskReply,
   type CardRegion,
   type Rects,
-} from '../support/t69-render-support.js';
+} from '../../apps/teach-card/src/t69-render-support.js';
 
 const ERROR_TEXT: Record<string, string> = { unreadable: TEXT.unreadable, 'no-model': TEXT.noModel, budget: TEXT.budget, failed: TEXT.failed };
 

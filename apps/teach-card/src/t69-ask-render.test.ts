@@ -2,7 +2,7 @@
  * T69 渲染測試(07 phase-6 下半,「問 AI」的畫面):`App.svelte` 真的畫出來,量畫面,不比原始碼字串(SKILL §4g 第 29 條)。測試 agent 寫;開發 worker 不改。
  * 工單 docs/tickets/T69-teach-ask-panel.md「must_catch」與「紅測試」表;協調者 -13 補丁(深入進行中要停用輸入、顯示固定一行字)。
  *
- * 做法、攔截層、量法都在 features/support/t69-render-support.ts 檔頭:真的 vite dev server + 真的側車(只有 teach.ask / teach.ask.poll 與「深入生成中」
+ * 做法、攔截層、量法都在 apps/teach-card/src/t69-render-support.ts 檔頭:真的 vite dev server + 真的側車(只有 teach.ask / teach.ask.poll 與「深入生成中」
  * 由假側車回,可控制 resolve 時機)+ headless Chrome。工單沒定 class 名稱,只有 `.ask-panel`;其餘用字樣、placeholder、按鈕字、計算後樣式、矩形量。
  *
  * 在沒有「問 AI」畫面的基底上全部紅(找不到輸入框、`.ask-panel`),原因是功能還沒做;「不退步」那幾條(沒有人問的時候畫面照舊)本來就綠。
@@ -61,7 +61,7 @@ import {
   deepenMode,
   type AskApp,
   type AskReply,
-} from '../../../features/support/t69-render-support.js';
+} from './t69-render-support.js';
 
 vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
