@@ -343,6 +343,8 @@
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       <div class="body" bind:this={bodyEl}>{@html shown.html}</div>
     </div>
+    <!-- 問答區:內文與按鈕列之間、可捲內容裡。輸入列高度固定;答案槽平時 0 高,送出那一刻展開成固定高度,到換卡才收。 -->
+    <AskPanel {view} onask={onAsk} />
     <!-- 放大層不能放進黏底區塊,否則會縮成那一塊的大小;也不能放進縮放層,否則跟著內容縮。 -->
     {#if zoom}
       <div
@@ -372,9 +374,7 @@
           <HudButton onclick={() => void act(() => session.deepen())} disabled={!view.canDeepen}>深入這個</HudButton>
         </span>
       </div>
-      <!-- 問答區:按鈕列下面,輸入列加固定高度的答案槽。高度固定,送出、等待、答案出現、清掉都不推動按鈕列。 -->
-      <AskPanel {view} onask={onAsk} />
-      <!-- 字樣在問答區下面。這塊永遠在,高度固定,出現、收掉、換種類都不推動上面的按鈕。 -->
+      <!-- 字樣在按鈕列下面。這塊永遠在,高度固定,出現、收掉、換種類都不推動上面的按鈕。 -->
       <div class="status-slot">
         {#if view.generatingNotice}
           <p class="generating">{#each quoteParts(view.generatingNotice) as part, index (index)}{#if part.keep}<span class="quote-keep">{part.text}</span>{:else}{part.text}{/if}{/each} <HudButton onclick={() => void act(() => session.cancel())}>取消</HudButton></p>

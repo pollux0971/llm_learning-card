@@ -44,7 +44,8 @@
     </div>
     <HudButton onclick={submitDraft} {disabled}>問</HudButton>
   </div>
-  <!-- 固定高度的答案槽:回答出現、消失都不改高度,按鈕列不動;太長在槽裡捲。 -->
+  <!-- 答案槽:平時 0 高(不在畫面上);送出那一刻展開成固定高度,之後等待、回答、錯誤、再問都不再變高,換卡才收。太長在槽裡捲。 -->
+  {#if view.asking || view.ask}
   <div class="answer-slot">
   {#if view.ask}
     <div class="ask-panel">
@@ -69,11 +70,12 @@
     </div>
   {/if}
   </div>
+  {/if}
 </section>
 
 <style>
   .ask {
-    /* 輸入列留在捲動區;回答在黏底塊的固定高度槽裡(見 answer-slot)。 */
+    /* 輸入列與答案槽都在捲動區、按鈕列之前。 */
     margin: 0;
     min-width: 0;
   }
@@ -89,6 +91,19 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+  }
+  /* 輸入列壓成 30 px 左右:內文最後一段的 margin(16 px)加上按鈕列的 margin(12 px)已佔 28 px,
+     T47 c 要內文到按鈕列 ≤ 60 px,所以輸入列最多 32 px。 */
+  .row :global([data-hud='field']) {
+    min-height: 0;
+  }
+  .row :global([data-hud='field'] input) {
+    padding-top: 0.15rem;
+    padding-bottom: 0.15rem;
+  }
+  .row > :global([data-hud="button"] .hud-button-label) {
+    padding-top: 0.12rem;
+    padding-bottom: 0.12rem;
   }
   .field {
     position: relative;
