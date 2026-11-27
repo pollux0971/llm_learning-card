@@ -57,7 +57,7 @@ export const INIT_SCRIPT = String.raw`(() => {
   const orig = window.fetch.bind(window);
   const st = (window.__t69 = {
     calls: [], console: [], replies: [], waiting: false, pending: null, last: null,
-    holdGate: null, deepenMode: false, deepenRunning: false, nextRealId: 700000, pollTimes: [], rejectAsk: null, pollError: null,
+    holdGate: null, deepenMode: false, deepenRunning: false, nextRealId: 700000, pollTimes: [], rejectAsk: null, pollError: null, abandon: false,
   });
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     const was = console[level].bind(console);
@@ -101,6 +101,7 @@ export const INIT_SCRIPT = String.raw`(() => {
       const stillWorking = st.pending !== null && st.waiting;
       if (st.holdGate) await st.holdGate.promise;
       const view = await real('teach.poll');
+      if (st.abandon) { st.pending = null; return ok(body.id, { ...view.result, asking: false }); }
       if (!mine) return ok(body.id, view.result);
       if (stillWorking) return ok(body.id, { asking: true });
       if (st.pending === mine) { st.last = mine; st.pending = null; }
@@ -159,6 +160,8 @@ export const releasePolls = (page: GalleryPage): Promise<boolean> => page.evalua
 export const rejectAsk = (page: GalleryPage, error: { kind: string; message: string } | null): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.rejectAsk = ${JSON.stringify(error)}; return true; })()`);
 /** 下一個 teach.ask.poll 回錯誤(只一次) */
 export const failNextPoll = (page: GalleryPage, error: { kind: string; message: string }): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.pollError = ${JSON.stringify(error)}; return true; })()`);
+/** 側車放棄這次問(別的視窗 deepen):之後的輪詢回「沒在問、也沒結果」 */
+export const abandonAsk = (page: GalleryPage, value: boolean): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.abandon = ${value}; return true; })()`);
 export const deepenMode = (page: GalleryPage): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.deepenMode = true; return true; })()`);
 export const finishDeepen = (page: GalleryPage): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.finishDeepen(); return true; })()`);
 
