@@ -37,3 +37,10 @@
 4. T69 舊測試的位置前提(輸入框在捲動區、不在黏底塊)——丙之後本來就要改,屬 t69-red2。
 - 沒拿到 `t69-red2`(`git fetch /data/python/llm_learning-cards t69-red2` 回 couldn't find remote ref),沒 merge。
 - 要同時過 T49 a 與 T46 d,問答區不能在黏底塊裡也不能讓黏底塊變高。可選:(甲)問答區放在可捲內容的最後(不黏底,按鈕列不動,但要捲到底才看得到,且要在 dock 之後的流裡避開被 sticky 蓋住);(乙)問答區放進 status-slot 原本保留的 81 px 內(輸入列加答案槽共 ≤ 81 px,T49 a 的像素規則要放寬或排除輸入框)。請顧問裁。
+
+## 第三輪(最終:問答區在內文與按鈕列之間、答案槽平時 0 高)
+
+- `AskPanel.svelte`:輸入列在捲動區、按鈕列之前;答案槽平時不存在(0 高),送出那一刻(`asking || ask`)展開成固定 4.5rem,之後等待、答案、錯誤、再問都不再變高,換卡(`clearAsk`)才收;`.ask-panel` 自己 `overflow-y: auto` 捲動。輸入列壓到約 30 px(欄位 min-height 0、輸入框與「問」按鈕上下 padding 縮小;沒有負 margin),因為內文最後一段 margin 16 px + 按鈕列 margin 12 px 已佔 28 px,T47 c 要 ≤ 60 px。
+- `teach-session.ts`:`deepen()` 開頭 `clearAsk()`;ask 被拒走 failed。
+- 已 merge `t69-red2`(`git merge --no-ff`,只含測試)。
+- 測試(筆電):`npx vitest run apps/teach-card packages/ui-shared` → `Test Files  51 passed (51)`、`Tests  964 passed (964)`。`npx tsc --noEmit` 無輸出;`npm run boundaries` PASS。

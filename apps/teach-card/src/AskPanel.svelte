@@ -83,8 +83,6 @@
     box-sizing: border-box;
     height: 4.5rem;
     margin-top: 0.4rem;
-    overflow-x: hidden;
-    overflow-y: auto;
     min-width: 0;
   }
   .row {
@@ -127,6 +125,10 @@
     color: transparent;
   }
   .ask-panel {
+    box-sizing: border-box;
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
     min-width: 0;
     padding-top: 0.4rem;
     border-top: 1px solid var(--hud-line);
