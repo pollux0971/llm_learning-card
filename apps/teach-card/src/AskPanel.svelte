@@ -31,7 +31,7 @@
   }
 </script>
 
-<section class="ask" class:tight={!view.ask}>
+<section class="ask">
   <div class="row">
     <!-- 狀態字蓋在輸入框裡面(輸入框停用時才出現):不佔高度,出現、消失都不推動下面的按鈕。 -->
     <div class="field" class:busy={statusText !== undefined}>
@@ -44,6 +44,8 @@
     </div>
     <HudButton onclick={submitDraft} {disabled}>問</HudButton>
   </div>
+  <!-- 固定高度的答案槽:回答出現、消失都不改高度,按鈕列不動;太長在槽裡捲。 -->
+  <div class="answer-slot">
   {#if view.ask}
     <div class="ask-panel">
       {#if view.ask.kind === 'error'}
@@ -66,17 +68,22 @@
       {/if}
     </div>
   {/if}
+  </div>
 </section>
 
 <style>
   .ask {
-    /* 短卡:按鈕列離內文下緣要在 60 px 內(T47 c)。輸入列自己 45 px 高,所以下緣吃進按鈕列上方的 margin。 */
-    margin: 0.25rem 0 0;
+    /* 輸入列留在捲動區;回答在黏底塊的固定高度槽裡(見 answer-slot)。 */
+    margin: 0;
     min-width: 0;
   }
-  /* 還沒有回答:吃進按鈕列上方的 margin。有回答時不吃,最後一行才不會被黏底塊蓋住。 */
-  .ask.tight {
-    margin-bottom: -0.75rem;
+  .answer-slot {
+    box-sizing: border-box;
+    height: 4.5rem;
+    margin-top: 0.4rem;
+    overflow-x: hidden;
+    overflow-y: auto;
+    min-width: 0;
   }
   .row {
     display: flex;
@@ -106,7 +113,6 @@
   }
   .ask-panel {
     min-width: 0;
-    margin-top: 0.4rem;
     padding-top: 0.4rem;
     border-top: 1px solid var(--hud-line);
     color: var(--hud-text);

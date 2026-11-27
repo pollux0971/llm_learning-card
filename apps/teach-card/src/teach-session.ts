@@ -471,7 +471,10 @@ export function createTeachSession(deps: TeachSessionDeps): {
     deepen: async () => {
       if (generating) return;
       deepenError = undefined;
-      dismissLit();
+      // 深入開始:側車會放棄在跑的 ask。問答與「問中…」收掉、停掉輪詢,晚到的結果丟掉,不顯示「沒問成」。
+      const hadAsk = asking || askShown !== undefined;
+      clearAsk();
+      if (hadAsk) emitChange();
       generating = true;
       controlsDisabled = true;
       const gen = (generation += 1);
