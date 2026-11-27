@@ -482,7 +482,7 @@
     background: var(--hud-accent);
   }
   .lit :global([data-hud='button']:not(:disabled) .hud-button-label) {
-    background-color: color-mix(in srgb, var(--hud-accent) 35%, transparent);
+    background-color: var(--hud-accent-wash);
   }
   .quote-keep {
     white-space: nowrap;
