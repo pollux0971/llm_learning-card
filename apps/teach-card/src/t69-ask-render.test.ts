@@ -97,36 +97,35 @@ describe('T69 問 AI:輸入、送出、回答顯示在卡下面(360 × 480)', ()
     app = await open({ viewport: WIDE });
   });
 
-  it('輸入框:單行 input、placeholder「問這張卡…」、在捲動區裡(不在黏底塊)、在內文之後、在黏底塊之前;旁邊有字是「問」的按鈕', async () => {
+  it('輸入框:單行 input、placeholder「問這張卡…」、在捲動區裡、在內文之後、在捲動區(.hud-body)裡(位置不限:按鈕列上或下都可,顧問 2026-11-27 撤回位置限制);旁邊有字是「問」的按鈕', async () => {
     await loadCard(app.page);
-    const info = await app.page.evaluate<{ found: boolean; tag: string; type: string; inDock: boolean; inScroll: boolean; afterBody: boolean; beforeDock: boolean; askBtn: boolean; sameRow: boolean }>(`(() => {
+    const info = await app.page.evaluate<{ found: boolean; tag: string; type: string; inScroll: boolean; afterBody: boolean; askBtn: boolean; sameRow: boolean }>(`(() => {
       const el = ${INPUT};
-      if (!el) return { found: false, tag: '', type: '', inDock: false, inScroll: false, afterBody: false, beforeDock: false, askBtn: false, sameRow: false };
+      if (!el) return { found: false, tag: '', type: '', inScroll: false, afterBody: false, askBtn: false, sameRow: false };
       const body = document.querySelector('.body');
-      const dock = document.querySelector('.dock');
       const btn = ${BUTTON('問')};
       const pos = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
       return {
-        found: true, tag: el.tagName.toLowerCase(), type: el.type, inDock: Boolean(el.closest('.dock')), inScroll: Boolean(el.closest('.hud-body')),
-        afterBody: pos(body, el), beforeDock: pos(el, dock), askBtn: Boolean(btn),
+        found: true, tag: el.tagName.toLowerCase(), type: el.type, inScroll: Boolean(el.closest('.hud-body')),
+        afterBody: pos(body, el), askBtn: Boolean(btn),
         sameRow: Boolean(btn) && Math.abs(btn.getBoundingClientRect().top - el.getBoundingClientRect().top) < el.getBoundingClientRect().height,
       };
     })()`);
     expect(info.found, `畫面上要有 placeholder 是「${TEXT.placeholder}」的輸入框;畫面文字:${await pageText(app.page)}`).toBe(true);
     expect(info.tag).toBe('input');
     expect(['text', 'search']).toContain(info.type);
-    expect(info.inScroll, '輸入框在捲動區裡(跟內文一起捲)').toBe(true);
-    expect(info.inDock, '輸入框不在黏底塊裡').toBe(false);
+    expect(info.inScroll, '輸入框在捲動區(.hud-body)裡').toBe(true);
     expect(info.afterBody, '輸入框在內文之後').toBe(true);
-    expect(info.beforeDock, '輸入框在黏底塊之前').toBe(true);
     expect(info.askBtn, '要有字是「問」的按鈕').toBe(true);
     expect(info.sameRow, '「問」跟輸入框在同一列').toBe(true);
   });
 
-  it('沒有回答之前:問答區塊是空的、不佔高度;沒有「問中…」', async () => {
+  // 顧問 2026-11-27:答案槽平時可為 0 高、送出那一刻展開成固定高度,所以「不佔高度」不再是規則;不變的是「槽裡沒有字、沒有按鈕」。位移規則由 t69-ask-states-render.test.ts 管(基準是送出後第一幀)。
+  it('沒有回答之前:問答區塊沒有字、沒有按鈕;沒有「問中…」', async () => {
     await loadCard(app.page);
     const info = await panelInfo(app.page);
-    expect(info.exists === false || (info.height === 0 && info.text.trim() === ''), `沒有回答時 .ask-panel 不存在,或存在但沒有字、高 0:${JSON.stringify(info)}`).toBe(true);
+    expect(info.text.trim(), `沒有回答時 .ask-panel 不存在,或存在但沒有字:${JSON.stringify(info)}`).toBe('');
+    expect(info.buttons).toEqual([]);
     expect(await pageText(app.page)).not.toContain(TEXT.asking);
     expect(await pollCalls(app.page), '沒有人問就不輪詢').toEqual([]);
   });
@@ -165,7 +164,7 @@ describe('T69 問 AI:輸入、送出、回答顯示在卡下面(360 × 480)', ()
     expect(await cardRegion(app.page), '卡片區塊(標題、內文、標示列)一個字都沒動').toEqual(region);
   });
 
-  it('回答顯示在卡片下面:在捲動區裡、不在黏底塊、頂邊在內文底邊之下;跟內文一起捲', async () => {
+  it('回答顯示在卡片下面:在捲動區裡、頂邊在內文底邊之下(跟按鈕列的上下關係不限)', async () => {
     await loadCard(app.page);
     await script(app.page, { answer: 'ANSWER-BELOW', suggestion: 'continue', highlight: null });
     await ask(app.page, 'Q');
@@ -173,7 +172,6 @@ describe('T69 問 AI:輸入、送出、回答顯示在卡下面(360 × 480)', ()
     const info = await panelInfo(app.page);
     const bodyBottom = await app.page.evaluate<number>(`document.querySelector('.body').getBoundingClientRect().bottom`);
     expect(info.inScrollArea, '問答區塊在捲動區裡').toBe(true);
-    expect(info.inDock, '問答區塊不在黏底塊裡').toBe(false);
     expect(info.top, '問答區塊在內文之下').toBeGreaterThanOrEqual(bodyBottom - 0.5);
   });
 
@@ -626,7 +624,7 @@ describe('T69 問 AI:版面(360 × 400,長卡,每個縮放層)', () => {
     await scrollTo(app.page, Math.floor(o.max / 2));
     expect(await coveredButtons(app.page), `${level}:捲到中間,黏底按鈕沒被蓋住`).toEqual([]);
     const info = await panelInfo(app.page);
-    expect(info.inScrollArea && !info.inDock, '問答區塊跟內文一起捲、不在黏底塊').toBe(true);
+    expect(info.inScrollArea, '問答區塊在捲動區(.hud-body)裡').toBe(true);
     const wide = await app.page.evaluate<number>(`(() => { const p = ${PANEL}; const r = p.getBoundingClientRect(); return r.right - window.innerWidth; })()`);
     expect(wide, `${level}:問答區塊右緣不超出視窗`).toBeLessThanOrEqual(0.5);
   });

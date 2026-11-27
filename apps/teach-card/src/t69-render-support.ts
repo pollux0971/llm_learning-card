@@ -57,7 +57,7 @@ export const INIT_SCRIPT = String.raw`(() => {
   const orig = window.fetch.bind(window);
   const st = (window.__t69 = {
     calls: [], console: [], replies: [], waiting: false, pending: null, last: null,
-    holdGate: null, deepenMode: false, deepenRunning: false, nextRealId: 700000, pollTimes: [],
+    holdGate: null, deepenMode: false, deepenRunning: false, nextRealId: 700000, pollTimes: [], rejectAsk: null, pollError: null,
   });
   for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
     const was = console[level].bind(console);
@@ -87,6 +87,7 @@ export const INIT_SCRIPT = String.raw`(() => {
     const m = body.method;
     st.calls.push({ method: m, params: body.params, t: Date.now() });
     if (m === 'teach.ask') {
+      if (st.rejectAsk) return fail(body.id, st.rejectAsk.kind, st.rejectAsk.message);
       if (st.deepenRunning || st.pending) return fail(body.id, 'bad-request', '這一列不是合法的請求。');
       const reply = st.replies.length > 0 ? st.replies.shift() : { answer: 'DEFAULT-ANSWER', suggestion: 'continue', highlight: 'next', followups: [] };
       st.pending = { reply, question: body.params.question };
@@ -95,6 +96,7 @@ export const INIT_SCRIPT = String.raw`(() => {
     }
     if (m === 'teach.ask.poll') {
       st.pollTimes.push(Date.now());
+      if (st.pollError) { const e = st.pollError; st.pollError = null; return fail(body.id, e.kind, e.message); }
       const mine = st.pending ?? st.last;
       const stillWorking = st.pending !== null && st.waiting;
       if (st.holdGate) await st.holdGate.promise;
@@ -153,6 +155,10 @@ export async function script(page: GalleryPage, ...replies: AskReply[]): Promise
 export const setWaiting = (page: GalleryPage, value: boolean): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.setWaiting(${value}); return true; })()`);
 export const holdPolls = (page: GalleryPage): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.holdPolls(); return true; })()`);
 export const releasePolls = (page: GalleryPage): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.releasePolls(); return true; })()`);
+/** 下一個 teach.ask 被側車拒絕(例如 bad-request);`null` = 恢復正常 */
+export const rejectAsk = (page: GalleryPage, error: { kind: string; message: string } | null): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.rejectAsk = ${JSON.stringify(error)}; return true; })()`);
+/** 下一個 teach.ask.poll 回錯誤(只一次) */
+export const failNextPoll = (page: GalleryPage, error: { kind: string; message: string }): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.pollError = ${JSON.stringify(error)}; return true; })()`);
 export const deepenMode = (page: GalleryPage): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.deepenMode = true; return true; })()`);
 export const finishDeepen = (page: GalleryPage): Promise<boolean> => page.evaluate<boolean>(`(() => { window.__t69.finishDeepen(); return true; })()`);
 
@@ -255,13 +261,13 @@ export function litButtons(base: Record<string, string>, now: Record<string, str
 
 export type Rects = Record<string, [number, number, number, number]>;
 /** 主按鈕(黏底那一塊)與先備按鈕的矩形;不含「取消」「問」與問答區塊裡的按鈕 */
-export const rects = (page: GalleryPage): Promise<Rects> =>
+export const rects = (page: GalleryPage, includeAsk = false): Promise<Rects> =>
   page.evaluate<Rects>(`(() => {
     const out = {};
     for (const b of document.querySelectorAll('button')) {
       if (b.closest('.ask-panel')) continue;
       const label = b.textContent.replace(/\\s+/g, '');
-      if (label === '問' || label === '取消') continue;
+      if ((label === '問' && !${includeAsk}) || label === '取消') continue;
       const r = b.getBoundingClientRect();
       out[label] = [r.x, r.y, r.width, r.height];
     }
