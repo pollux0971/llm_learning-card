@@ -364,7 +364,7 @@ describe('T48 渲染:同一張卡不重畫例子(f)與同一個 path 內容變�
         await sleep(120);
         const first = (await samples(a().page))[0]!;
         expect(first.open, '前提:第一幀是 010').toEqual([false, true, false]);
-        expect(Object.keys(first.rects).sort(), '前提:三顆按鈕都量得到').toEqual(['下一個', '換類別', '深入這個'].sort());
+        expect(Object.keys(first.rects).sort(), '前提:三顆主按鈕與 T69 的「問」都量得到').toEqual(['下一個', '換類別', '深入這個', '問'].sort());
         await runDeepen(kind);
         await a().page.evaluate('(window.__t48.armed = false)');
         const all = await samples(a().page);
@@ -378,7 +378,7 @@ describe('T48 渲染:同一張卡不重畫例子(f)與同一個 path 內容變�
         for (const s of all) {
           if (s.open.length !== 3 || s.open.some((o, i) => o !== first.open[i])) note(s, `例子的開或收變了:${JSON.stringify(first.open)} → ${JSON.stringify(s.open)}`);
           if (s.ids.length !== 3 || s.ids.some((id, i) => id !== String(i))) note(s, `details 不是同一顆(記號 ${JSON.stringify(s.ids)};節點被換掉了)`);
-          for (const label of ['下一個', '換類別', '深入這個']) {
+          for (const label of ['下一個', '換類別', '深入這個', '問']) {
             const was = first.rects[label]!;
             const now = s.rects[label];
             if (!now) note(s, `「${label}」不在畫面上`);
