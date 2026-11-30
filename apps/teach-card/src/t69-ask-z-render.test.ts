@@ -19,6 +19,7 @@ import {
   clickButton,
   consoleLines,
   deepenMode,
+  failHeldPoll,
   holdPolls,
   litButtons,
   loadCard,
@@ -130,6 +131,38 @@ describe('T69 Z18:錯誤字樣用錯誤色', () => {
       expect(c, `${kind}:錯誤字樣的字色要是 --hud-fail(${fail}),不是一般字色(${text})`).toBe(fail);
     }
   });
+});
+
+describe('T69 Z15b:作廢之後才到的輪詢「錯誤」也靜默丟掉', () => {
+  for (const how of ['下一個', '深入這個'] as const) {
+    it(`被「${how}」作廢的那一次,晚到的舊輪詢被拒絕(internal)→ 畫面沒有「${TEXT.failed}」、沒有錯誤、問答區塊是空的、之後可再問`, async () => {
+      const { page } = await open();
+      await loadCard(page);
+      if (how === '深入這個') await deepenMode(page);
+      await script(page, { answer: 'Z15B-LATE', suggestion: 'continue', highlight: 'next' }, { answer: 'Z15B-AFTER', suggestion: 'continue', highlight: null });
+      await setWaiting(page, true);
+      await ask(page, 'Q-invalidated');
+      expect(await has(page, TEXT.asking)).toBe(true);
+      const polls = (await pollCalls(page)).length;
+      await holdPolls(page);
+      expect(await waitFor(page, `window.__t69.pollTimes.length > ${polls}`, 6000), '要有一個輪詢在路上').toBe(true);
+      await clickButton(page, how);
+      await sleep(300);
+      await failHeldPoll(page, { kind: 'internal', message: '內部發生問題,請稍後再試。' });
+      await releasePolls(page);
+      await sleep(1200);
+      const text = await pageText(page);
+      expect(text, '作廢的那一次,舊輪詢的錯誤不能顯示失敗字樣').not.toContain(TEXT.failed);
+      expect(text).not.toContain('Z15B-LATE');
+      expect(text, '「問中…」不能還掛著').not.toContain(TEXT.asking);
+      expect(await consoleLines(page), '沒有未捕捉例外').toEqual([]);
+      if (how === '下一個') {
+        await setWaiting(page, false);
+        await ask(page, 'Q-after');
+        expect(await has(page, 'Z15B-AFTER'), '作廢之後可以再問').toBe(true);
+      }
+    });
+  }
 });
 
 describe('T69 Z15:輪詢回「沒在問也沒結果」', () => {
