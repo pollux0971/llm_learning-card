@@ -1,7 +1,7 @@
 <script lang="ts">
   import HudButton from '@learning/ui-shared/hud/HudButton.svelte';
   import HudField from '@learning/ui-shared/hud/HudField.svelte';
-  import { ASKING_MESSAGE, ASK_DEEPEN_MESSAGE, ASK_PROVISIONAL, ASK_REVIEW_BASICS, type TeachView } from './teach-session.js';
+  import { ASKING_MESSAGE, ASK_PROVISIONAL, ASK_REVIEW_BASICS, type TeachView } from './teach-session.js';
 
   let { view, onask }: { view: TeachView; onask: (question: string) => void } = $props();
 
@@ -57,8 +57,6 @@
     </div>
     <HudButton onclick={submitDraft} {disabled}>問</HudButton>
   </div>
-  <!-- 狀態行:固定保留高度(平時是空的),深入進行中把那一句放在輸入框外面的這一行,出現、消失都不推動按鈕列。 -->
-  <p class="status">{view.generating ? ASK_DEEPEN_MESSAGE : ''}</p>
   <!-- 答案槽:平時 0 高(不在畫面上);送出那一刻展開成固定高度,之後等待、回答、錯誤、再問都不再變高,換卡才收。太長在槽裡捲。 -->
   {#if view.asking || view.ask}
   <div class="answer-slot" bind:this={slotEl}>
@@ -139,23 +137,6 @@
     position: relative;
     flex: 1 1 auto;
     min-width: 0;
-  }
-  .status {
-    box-sizing: border-box;
-    /* 不佔版面高度:放在輸入列下面、原本就空著的那條間隙(內文與按鈕列之間),出現、消失都不推動按鈕列。 */
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 100%;
-    height: 1.2rem;
-    line-height: 1.2rem;
-    margin: 0.1rem 0 0;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 0.85rem;
-    color: var(--hud-text);
-    overflow-wrap: anywhere;
   }
   .ask-panel {
     box-sizing: border-box;

@@ -6,7 +6,7 @@
   import { createWindowControls } from '@learning/ui-shared/hud/window-controls';
   import AskPanel from './AskPanel.svelte';
   import { parseCard, type CardFrontmatter } from './lib/card.js';
-  import { createTeachSession, type TeachSessionDeps, type TeachView } from './teach-session.js';
+  import { ASK_DEEPEN_MESSAGE, createTeachSession, type TeachSessionDeps, type TeachView } from './teach-session.js';
 
   let { deps }: { deps: TeachSessionDeps } = $props();
 
@@ -373,6 +373,10 @@
         <span class="slot" class:lit={view.askLit === 'deepen'}>
           <HudButton onclick={() => void act(() => session.deepen())} disabled={!view.canDeepen}>深入這個</HudButton>
         </span>
+        <!-- 深入進行中:狀態行疊在按鈕列上(那時整列都是停用的),不改 dock 大小與按鈕列位置。 -->
+        {#if view.generating}
+          <p class="deepen-status" role="status">{ASK_DEEPEN_MESSAGE}</p>
+        {/if}
       </div>
       <!-- 字樣在按鈕列下面。這塊永遠在,高度固定,出現、收掉、換種類都不推動上面的按鈕。 -->
       <div class="status-slot">
@@ -410,6 +414,25 @@
   }
   .body {
     overflow-wrap: anywhere;
+  }
+  .controls {
+    position: relative;
+  }
+  .deepen-status {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 0 0.4rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.85rem;
+    color: var(--hud-text);
+    background: var(--hud-solid);
   }
   .controls,
   .prereqs {
