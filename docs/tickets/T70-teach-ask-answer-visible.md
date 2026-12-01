@@ -93,3 +93,8 @@ npm run boundaries
 
 `budget_usd: 3`,Claude worker 一次一個,超過就停下來回報;額度線(`7d` 比開工漲超過 3 個百分點、`5h` 超過 80%)照舊。LLM 真呼叫:0。
 worktree 一個,從 `/data/python/llm_learning-cards-workers` 開,基底是 origin/main 加 T70 紅測試。落點 `apps/teach-card/src/`。派工歸協調者。工單不用 autopilot、decision-record 等 skill。
+
+## 觀察(不擋 T70)
+
+- **O1(顧問 2026-12-02)**:短卡時內容最後一個元素(例如「例子」折疊鈕)的下緣有 9–13px 本來就伸進不透明的 .dock(T47/T69 既有版面,不是 T70 新增)。-59 @manual 時拍一張短卡 360×400 縮放 1 捲到頂,看 summary 下緣有沒有被切字;被切到字就另開小票。T70 的測試只要求「狀態行不新增遮蓋」(出現前後被 .dock 蓋住的內容區元素集合不增加、每個元素被蓋高度不增加,容差 0.5px)。
+- **實作要點**:狀態行要加 z-index:1(丟棄式第一版沒加,按鈕疊在狀態行上面)。
