@@ -4,7 +4,7 @@ deps: [T68]
 touches: [apps/teach-card/src/teach-session.ts, apps/teach-card/src/App.svelte, apps/teach-card/src/AskPanel.svelte]
 cpu: heavy
 budget_usd: 3
-status: dispatched
+status: merged
 owner: worker-claude
 must_catch:
   - 回答顯示在卡片上面或蓋掉卡片內容 「顯示在卡下面、卡本身不變」那條必須紅(卡片區塊的 outerHTML 前後一樣)
