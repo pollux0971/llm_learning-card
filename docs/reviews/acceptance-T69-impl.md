@@ -124,3 +124,25 @@ LLM 真呼叫 0(測試全用假側車)。CPU:i9 約 3 小時(含一次我造成�
 - learning/ 前後相同(68 / `f2f12943f07610f1` / 128 行)。
 - 缺口請測試角色補(`t69-red3` 已在處理):Z15、Z17、Z18,加上變異存活 `teach-session.ts:475`(深入按下當下要立刻清掉問中/答案)。實作是否在 Z15 的情境把「沒在問也沒結果」收成失敗字樣,現行實作有 throw 已做到,只缺測試鎖。
 - 事故:我中止 Stryker 時 Chrome 孤兒造成 i9 load 事故(已清我自己的行程、cucumber 重跑全綠);**之後停 Stryker 一律附回收腳本:殺整個行程群組,並只清「cwd 在我自己簽出底下」的行程(不碰別人的),再確認 load 回正常**(協調者 -16 要求)。
+
+## 10. 第二輪:t69-red3(031ff8f)補測後的收口
+
+**4 處缺口全部關閉;teach-session.ts:475 被殺(5 個變異全 Killed,逾時型 0)。**
+
+- 測試作者:`git diff --name-only t69-impl...t69-red3` 只有 3 個測試檔(`t69-ask-z-render.test.ts`、`t69-deepen-clears-ask.test.ts`、步驟檔),作者全是測試角色;實作 0 行。
+- 綠:tsc 0、boundaries 424 PASS、check:steps PASS、vitest 53 檔、cucumber @teach-card 44/44(i9);協調者另回報 -ff 在 impl 上 apps/teach-card 28 檔 441 條全綠。
+- 缺口收口(在 impl 上改壞,新測試轉紅,原文):
+  - Z15:「要顯示「沒問成,請再問一次。」,不能永遠「問中…」」
+  - Z17:「再問、新答案還沒回來:舊的亮已經收掉: expected [ '下一個' ] to deeply equal []」
+  - Z18:「unreadable:錯誤字樣的字色要是 --hud-fail(rgb(179, 29, 40)),不是一般字色(rgb(51, 51, 51))」
+  - 475:「深入一開始(回應之前)就要通知畫面重拉,否則「問中…」會掛到深入回應: expected 1 to be greater than 1」
+- 只對受影響行重跑 Stryker(i9 重開機後,16:11–16:17,並行 2、VITEST_MAX_WORKERS=1、timeoutMS 900000、dryRunTimeoutMinutes 25,5 個 t69 測試檔,範圍 teach-session.ts:473–477,共 9 個變異):**9/9 Killed、存活 0、逾時 0、無覆蓋 0,分數 100.00%。**
+  - 第 475 行的 5 個:ConditionalExpression true / false / false、LogicalOperator `asking && askShown !== undefined`、EqualityOperator `askShown === undefined`,全 Killed(原本存活的就是這一行)。
+  - 476 CallExpression、477 ConditionalExpression ×2、CallExpression,全 Killed。
+  - 報告:i9 `~/…/reports/mutation/.raw-t69-475.json`(簽出 031ff8f);輸出 `~/t69-475-stryker.out`。
+- 之前 23:36 起的較大範圍(125–160、262–284、412–452、468–480)重跑被 i9 15:02 重開機中斷(進度 86/189,0 存活、2 逾時型,未完成),**不計入結果**;協調者改要求只看 475。
+- 環境教訓:i9 上跑 Chrome 渲染測試前要 `unset DBUS_SESSION_BUS_ADDRESS DISPLAY`,否則頁面載不進(`等不到 Page.loadEventFired`,Stryker 乾跑 5 分鐘逾時,前三次失敗都是這個)。單跑 t69-ask-flow 檔 unset 後 15 秒過。
+- 回收腳本:`~/t69k-reaper.sh`(每 45 秒,逐行程看 /proc/PID/cwd,只殺 cwd 在 `/data/python/wt/t69k` 底下、超過 6 分鐘的 chrome/vite/esbuild;不用 pkill -f)。結束後收掉。
+- learning/ 前後相同:68 / `f2f12943f07610f1` / 128 行;筆電 `~/.cache/llm-learning-cards` 498 夾,前後不變。
+
+結論(更新):**通過。** 4 處測試缺口(Z15、Z17、Z18、475)已由 t69-red3 補上並以改壞證實;變異 99.63% 全域 + 受影響行重跑 100%。
