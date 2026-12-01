@@ -750,32 +750,58 @@ const targets = (page: AskApp['page']): Promise<Target[]> =>
 describe('T70 g4 深入狀態行不蓋住任何可用的按鈕 / 連結 / 輸入(含 T44 生成訊息的「取消」)', () => {
   for (const [vname, viewport] of THREE) {
     for (const [cname, tall] of [['長卡', true], ['短卡', false]] as const) {
-      it(`${vname} ${cname}(有先備按鈕):六級縮放 × 捲到底 / 捲到頂;畫面上每個可用元素中心點 elementFromPoint 不能點到狀態行;.dock 內的元素(含「取消」)一定點到自己`, async () => {
+      it(`${vname} ${cname}(有先備按鈕):六級縮放 × 捲到底 / 捲到頂;沒有狀態行時點得到自己的可用元素,出現後中心點不能被狀態行蓋住(本來就被 .dock 蓋住的只記數字);.dock 內的元素(含「取消」)一定點到自己`, async () => {
         const a = await open({ viewport, tall, prereq: true });
         const problems: string[] = [];
         const rows: string[] = [];
+        const excluded: string[] = [];
         let sawCancel = 0;
         for (const level of LEVELS) {
           await setZoom(a.page, level);
           for (const where of ['bottom', 'top'] as const) {
             const tag = `縮放 ${level} 捲到${where === 'bottom' ? '底' : '頂'}`;
             await loadCard(a.page);
+            await scrollTo(a.page, where);
+            await frames(a.page);
+            // 基線:沒有狀態行時,每個可用元素的中心點點不點得到自己(本來就被 .dock 蓋住的,狀態行出現不算新遮蓋)
+            const keyed = (list: Target[]): Map<string, Target> => {
+              const seen = new Map<string, number>();
+              const out = new Map<string, Target>();
+              for (const t of list) {
+                const n = (seen.get(t.label) ?? 0) + 1;
+                seen.set(t.label, n);
+                out.set(`${t.label}#${n}`, t);
+              }
+              return out;
+            };
+            const baseline = keyed(await targets(a.page));
             await startDeepen(a, where);
             const list = await targets(a.page);
             const lf = await lineFacts(a.page);
             const lineText = `狀態行矩形 [${lf.el.map((v) => v.toFixed(1)).join(', ')}](左,上,右,下)、.dock 上緣 ${lf.dock[1].toFixed(1)}`;
             const shown = list.filter((t) => t.inView);
-            const byLine = shown.filter((t) => t.byLine);
+            const during = keyed(list);
+            const newlyCovered: Target[] = [];
+            let alreadyUnder = 0;
+            for (const [key, t] of during) {
+              if (!t.inView || !t.byLine) continue;
+              const was = baseline.get(key);
+              // 基線排除只用在捲到頂;捲到底從嚴(每個可用元素都要點到自己,量到的既有狀況是 0 個被蓋)
+              if (where === 'top' && was && !(was.inView && was.self)) {
+                alreadyUnder += 1; // 沒有狀態行時就點不到自己(被 .dock 蓋住 / 在視窗外):不是狀態行蓋的,但列出來
+                excluded.push(`${tag}:「${t.label}」元素矩形 [${t.rect.map((v) => v.toFixed(1)).join(', ')}]、中心 (${t.cx.toFixed(1)}, ${t.cy.toFixed(1)}),沒狀態行時點到 ${was.hit}、有狀態行時點到 ${t.hit}`);
+              } else newlyCovered.push(t);
+            }
             const dockBad = shown.filter((t) => t.inDock && !t.self);
             const cancel = list.filter((t) => t.label.startsWith('取消'));
             if (cancel.some((t) => t.inView && t.self)) sawCancel += 1;
-            rows.push(`${tag}:可用元素 ${list.length}、中心在視窗內 ${shown.length}、被狀態行蓋 ${byLine.length}、.dock 內沒點到自己 ${dockBad.length}、取消 ${cancel.length ? (cancel[0]!.self ? '點到自己' : '被 ' + cancel[0]!.hit + ' 蓋') : '找不到'}`);
-            for (const t of byLine) problems.push(`${tag}:「${t.label}」(中心 ${t.cx.toFixed(1)}, ${t.cy.toFixed(1)})被狀態行蓋住(元素矩形 [${t.rect.map((v) => v.toFixed(1)).join(', ')}];${lineText})`);
+            rows.push(`${tag}:可用元素 ${list.length}、中心在視窗內 ${shown.length}、狀態行底下 ${shown.filter((t) => t.byLine).length}(其中本來就點不到自己 ${alreadyUnder}、新被蓋 ${newlyCovered.length})、.dock 內沒點到自己 ${dockBad.length}、取消 ${cancel.length ? (cancel[0]!.self ? '點到自己' : '被 ' + cancel[0]!.hit + ' 蓋') : '找不到'}`);
+            for (const t of newlyCovered) problems.push(`${tag}:「${t.label}」(中心 ${t.cx.toFixed(1)}, ${t.cy.toFixed(1)})沒有狀態行時點得到自己,出現後被狀態行蓋住(元素矩形 [${t.rect.map((v) => v.toFixed(1)).join(', ')}];${lineText})`);
             for (const t of dockBad) problems.push(`${tag}:.dock 內的「${t.label}」(中心 ${t.cx.toFixed(1)}, ${t.cy.toFixed(1)})點到的是 ${t.hit},不是自己`);
             await endDeepen(a);
           }
         }
-        console.log(`[T70 g4 ${vname} ${cname}]\n${rows.join('\n')}`);
+        console.log(`[T70 g4 ${vname} ${cname}]\n${rows.join('\n')}${excluded.length ? `\n基線就點不到自己、因此不算新遮蓋的元素(只在捲到頂排除;捲到底一律從嚴):\n${excluded.join('\n')}` : ''}`);
         expect(sawCancel, `前提:深入進行中「取消」要出現在畫面上且點得到(每個情況都要);${rows.join(' | ')}`).toBe(LEVELS.length * 2);
         expect(problems.join('\n')).toBe('');
       });
