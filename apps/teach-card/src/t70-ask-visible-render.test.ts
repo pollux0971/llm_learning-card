@@ -200,6 +200,89 @@ for (const [vname, viewport] of VIEWPORTS) {
   }
 }
 
+// ───────────────────────────── a3:使用者在問中時把內容捲走,答案 / 錯誤字樣出現(狀態轉換)那一刻也要捲到看得到
+
+for (const [vname, viewport] of VIEWPORTS) {
+  describe(`T70 a3 問中時使用者捲走,答案與四種錯誤出現的那一刻槽仍整個在可見區(${vname}、長卡)`, () => {
+    it('答案:送出(已捲到可見)→ 使用者捲到頂 → 放行答案 → 槽整個在可見區、答案第一行字也在', async () => {
+      const a = await open({ viewport, tall: true });
+      await loadCard(a.page);
+      await sendAndWait(a, 'Q-a3', SHORT_ANSWER);
+      await scrollTo(a.page, 'top');
+      await frames(a.page);
+      expect((await slotFacts(a.page)).scrollTop, '前提:使用者已把內容捲到頂').toBe(0);
+      await release(a, '因為清單已經排好了');
+      const facts = await slotFacts(a.page);
+      const problems = notVisible(facts, `${vname}:捲走後答案出現`);
+      const r = await textRect(a.page, '因為清單已經排好了');
+      if (!r) problems.push('答案第一行字找不到');
+      else if (r.top < facts.bodyTop - 1 || r.bottom > facts.dockTop + 1) problems.push(`答案第一行字(${r.top.toFixed(1)}~${r.bottom.toFixed(1)})不在可見區(${facts.bodyTop.toFixed(1)}~${facts.dockTop.toFixed(1)})`);
+      expect(problems.join('\n')).toBe('');
+    });
+
+    it.each(ERRORS)('錯誤 %s:送出 → 使用者捲到頂 → 放行 → 槽與錯誤字樣整個在可見區', async (kind, text) => {
+      const a = await open({ viewport, tall: true });
+      await loadCard(a.page);
+      await sendAndWait(a, `Q-a3-${kind}`, { error: kind, message: SIDECAR_MESSAGES[kind] });
+      await scrollTo(a.page, 'top');
+      await frames(a.page);
+      expect((await slotFacts(a.page)).scrollTop, '前提:使用者已把內容捲到頂').toBe(0);
+      await release(a, text);
+      const facts = await slotFacts(a.page);
+      const problems = notVisible(facts, `${vname}:捲走後 ${kind} 出現`);
+      const r = await textRect(a.page, text);
+      if (!r) problems.push(`${kind}:錯誤字樣找不到`);
+      else if (r.top < facts.bodyTop - 1 || r.bottom > facts.dockTop + 1) problems.push(`${kind}:錯誤字樣(${r.top.toFixed(1)}~${r.bottom.toFixed(1)})不在可見區(${facts.bodyTop.toFixed(1)}~${facts.dockTop.toFixed(1)})`);
+      expect(problems.join('\n')).toBe('');
+    });
+
+    it('連續再問:每一次「問中 → 答案或錯誤」使用者都先捲走,出現後槽都在可見區(答案 → 讀不懂 → 答案)', async () => {
+      const a = await open({ viewport, tall: true });
+      await loadCard(a.page);
+      const problems: string[] = [];
+      const rounds: [AskReply, string][] = [
+        [SHORT_ANSWER, '因為清單已經排好了'],
+        [{ error: 'unreadable', message: SIDECAR_MESSAGES.unreadable }, TEXT.unreadable],
+        [LONG_ANSWER, '回答第 1 行'],
+      ];
+      for (const [i, [reply, needle]] of rounds.entries()) {
+        await sendAndWait(a, `Q-round-${i}`, reply);
+        await scrollTo(a.page, 'top');
+        await frames(a.page);
+        await release(a, needle);
+        problems.push(...notVisible(await slotFacts(a.page), `${vname}:第 ${i + 1} 輪(捲走後)`));
+      }
+      expect(problems.join('\n')).toBe('');
+    });
+  });
+}
+
+// ───────────────────────────── a4:黏底塊不能長高(防退步:槽要放得進「頂 ~ 黏底塊頂」)
+
+describe('T70 a4 黏底塊高度 ≤ 200 px(防退步:黏底塊吃掉太多可見區,槽就放不下)', () => {
+  for (const [vname, viewport] of VIEWPORTS) {
+    it(`${vname} 長卡:六級縮放、問答前後(含答案、錯誤)黏底塊高度都 ≤ 200 px`, async () => {
+      const a = await open({ viewport, tall: true });
+      const heights: string[] = [];
+      for (const level of LEVELS) {
+        await setZoom(a.page, level);
+        await loadCard(a.page);
+        const dockH = (): Promise<number> => a.page.evaluate<number>(`document.querySelector('.dock').getBoundingClientRect().height`);
+        heights.push(`${level} 前:${(await dockH()).toFixed(1)}`);
+        await sendAndWait(a, 'Q', SHORT_ANSWER);
+        await release(a, '因為清單已經排好了');
+        heights.push(`${level} 答案:${(await dockH()).toFixed(1)}`);
+        await script(a.page, { error: 'failed', message: SIDECAR_MESSAGES.failed });
+        await ask(a.page, 'Q2');
+        expect(await has(a.page, TEXT.failed)).toBe(true);
+        heights.push(`${level} 錯誤:${(await dockH()).toFixed(1)}`);
+      }
+      const over = heights.filter((h) => parseFloat(h.split(':')[1]!) > 200);
+      expect(over, `黏底塊高度要 ≤ 200 px;實際:${heights.join('、')}`).toEqual([]);
+    });
+  }
+});
+
 // ───────────────────────────── c:按鈕列 y 位移仍 0
 
 describe('T70 c 為了看得到而捲動內容,黏底塊與按鈕列的位置不動', () => {
@@ -309,11 +392,45 @@ describe('T70 e 槽高是 clamp(72px, 40vh, 240px) 的計算值,各狀態相同'
   }
 });
 
+describe('T70 e2 槽高的上下限:高視窗頂在 240、矮視窗底在 72', () => {
+  const EXTREMES = [
+    ['360×700(40vh = 280,上限 240)', { width: 360, height: 700 }, 240],
+    ['360×150(40vh = 60,下限 72)', { width: 360, height: 150 }, 72],
+  ] as const;
+  for (const [vname, viewport, want] of EXTREMES) {
+    it(`${vname}:問中、答案、錯誤的槽高都是 ${want} px(也等於 clamp 計算值)`, async () => {
+      const a = await open({ viewport, tall: true });
+      await loadCard(a.page);
+      const expected = await a.page.evaluate<number>(`(() => {
+        const probe = document.createElement('div');
+        probe.style.cssText = 'height: clamp(72px, 40vh, 240px); width: 10px; position: absolute; visibility: hidden';
+        (document.querySelector('.hud-body') || document.body).appendChild(probe);
+        const h = probe.getBoundingClientRect().height;
+        probe.remove();
+        return h;
+      })()`);
+      expect(expected, `前提:這個視窗的 clamp 計算值要是 ${want}`).toBeCloseTo(want, 0);
+      const heights: [string, number][] = [];
+      await sendAndWait(a, 'Q1', SHORT_ANSWER);
+      heights.push(['問中', (await slotFacts(a.page)).height]);
+      await release(a, '因為清單已經排好了');
+      heights.push(['答案', (await slotFacts(a.page)).height]);
+      await script(a.page, { error: 'failed', message: SIDECAR_MESSAGES.failed });
+      await ask(a.page, 'Q2');
+      expect(await has(a.page, TEXT.failed)).toBe(true);
+      await frames(a.page);
+      heights.push(['錯誤', (await slotFacts(a.page)).height]);
+      const bad = heights.filter(([, h]) => Math.abs(h - want) > 1).map(([n, h]) => `${n}:${h.toFixed(1)}`);
+      expect(bad, `槽高要是 ${want};各狀態實際:${heights.map(([n, h]) => `${n} ${h.toFixed(1)}`).join('、')}`).toEqual([]);
+    });
+  }
+});
+
 // ───────────────────────────── f:槽下緣不切在字中間
 
 describe('T70 f 槽內捲動:下緣有漸層或 padding,不切在字中間', () => {
   for (const [vname, viewport] of VIEWPORTS) {
-    it(`${vname}:長答案(60 行)──捲到底時最後一行離槽下緣 ≥ 4 px;捲動途中有字被下緣切到一半時,槽下緣一定有漸層(mask-image 或偽元素的 linear-gradient)`, async () => {
+    it(`${vname}:長答案(60 行)──捲到底時最後一行離槽下緣 ≥ 4 px;槽下緣一定有漸層(mask-image 或偽元素的 linear-gradient),padding 與漸層都要`, async () => {
       const a = await open({ viewport, tall: true });
       await loadCard(a.page);
       await script(a.page, LONG_ANSWER);
@@ -366,7 +483,7 @@ describe('T70 f 槽內捲動:下緣有漸層或 padding,不切在字中間', () 
       expect(r.found, '要有答案槽').toBe(true);
       expect(r.scrollable, `前提:60 行答案要在槽內捲動(${r.detail})`).toBe(true);
       expect(r.lastGap, `捲到底,最後一行離槽下緣 ≥ 4 px(實際 ${r.lastGap.toFixed(1)};${r.detail})`).toBeGreaterThanOrEqual(4);
-      if (r.straddles > 0) expect(r.gradient, `捲動途中有 ${r.straddles} 個位置字被下緣切到一半,槽下緣要有漸層(mask-image 或偽元素 linear-gradient)`).toBe(true);
+      expect(r.gradient, `槽下緣要有漸層(mask-image 或偽元素 linear-gradient),padding 與漸層都要(捲動途中有 ${r.straddles} 個位置字被下緣切到一半)`).toBe(true);
     });
   }
 });
