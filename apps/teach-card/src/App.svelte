@@ -4,6 +4,7 @@
   import HudButton from '@learning/ui-shared/hud/HudButton.svelte';
   import HudPanel from '@learning/ui-shared/hud/HudPanel.svelte';
   import { createWindowControls } from '@learning/ui-shared/hud/window-controls';
+  import AskPanel from './AskPanel.svelte';
   import { parseCard, type CardFrontmatter } from './lib/card.js';
   import { createTeachSession, type TeachSessionDeps, type TeachView } from './teach-session.js';
 
@@ -112,6 +113,15 @@
     }
     if (last < text.length) parts.push({ text: text.slice(last), keep: false });
     return parts;
+  }
+
+  function isPrereqLit(id: string): boolean {
+    const lit = view.askLit;
+    return typeof lit === 'object' && lit !== undefined && lit.prereq === id;
+  }
+
+  function onAsk(question: string): void {
+    void act(() => session.ask(question));
   }
 
   async function act(run: () => Promise<void>): Promise<void> {
@@ -321,9 +331,11 @@
         <p class="prereqs">
           <span class="prereq-label">先備還沒學:</span>
           {#each view.prereqs as item, index (item.id)}
-            <HudButton onclick={() => void act(() => session.followPrereq(index))} disabled={view.controlsDisabled}>
-              {item.title}
-            </HudButton>
+            <span class="slot" class:lit={isPrereqLit(item.id)}>
+              <HudButton onclick={() => void act(() => session.followPrereq(index))} disabled={view.controlsDisabled}>
+                {item.title}
+              </HudButton>
+            </span>
           {/each}
         </p>
       {/if}
@@ -331,6 +343,8 @@
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
       <div class="body" bind:this={bodyEl}>{@html shown.html}</div>
     </div>
+    <!-- 問答區:內文與按鈕列之間、可捲內容裡。輸入列高度固定;答案槽平時 0 高,送出那一刻展開成固定高度,到換卡才收。 -->
+    <AskPanel {view} onask={onAsk} />
     <!-- 放大層不能放進黏底區塊,否則會縮成那一塊的大小;也不能放進縮放層,否則跟著內容縮。 -->
     {#if zoom}
       <div
@@ -352,9 +366,13 @@
         {#if view.canBack}
           <HudButton onclick={() => void act(() => session.back())} disabled={view.controlsDisabled}>回上一層</HudButton>
         {/if}
-        <HudButton onclick={handleNext} disabled={finished}>下一個</HudButton>
+        <span class="slot" class:lit={view.askLit === 'next'}>
+          <HudButton onclick={handleNext} disabled={finished}>下一個</HudButton>
+        </span>
         <HudButton onclick={() => { session.openCategories(); pull(); }} disabled={view.controlsDisabled}>換類別</HudButton>
-        <HudButton onclick={() => void act(() => session.deepen())} disabled={!view.canDeepen}>深入這個</HudButton>
+        <span class="slot" class:lit={view.askLit === 'deepen'}>
+          <HudButton onclick={() => void act(() => session.deepen())} disabled={!view.canDeepen}>深入這個</HudButton>
+        </span>
       </div>
       <!-- 字樣在按鈕列下面。這塊永遠在,高度固定,出現、收掉、換種類都不推動上面的按鈕。 -->
       <div class="status-slot">
@@ -456,6 +474,16 @@
     color: var(--hud-text);
     white-space: nowrap;
     overflow: hidden;
+  }
+  /* 亮按鈕(問 AI 的建議):只換框線與標籤底色,不改大小、位置、字重。包一層不產生盒子。 */
+  .slot {
+    display: contents;
+  }
+  .lit :global([data-hud='button']:not(:disabled)::before) {
+    background: var(--hud-accent);
+  }
+  .lit :global([data-hud='button']:not(:disabled) .hud-button-label) {
+    background-color: var(--hud-accent-wash);
   }
   .quote-keep {
     white-space: nowrap;
