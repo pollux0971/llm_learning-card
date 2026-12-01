@@ -9,6 +9,7 @@
  *   e      槽高 = clamp(72px, 40vh, 240px) 的計算值;同一視窗大小下 問中 / 答案 / 錯誤 各狀態槽高相同。
  *   f      槽內內容超出時,下緣有漸層(mask / 偽元素漸層)或 padding:捲到底最後一行離下緣 ≥ 4 px;中途有字被下緣切一半時一定有漸層。
  *   g      深入進行中:輸入框 placeholder 是「問這張卡…」、看得見、disabled;「好了再問」那句不在輸入框裡面,整頁只出現一次。
+ *   g2 / a5 / g3 / g4 / g4b / g5 / Z11(第三輪,顧問裁 B):深入狀態行疊在 .dock 範圍內(蓋在當時已停用的按鈕列上方、不伸進內容區),看得到、不蓋任何可用控制項(蓋到的按鈕量到是 disabled)、.dock 高 ≤ 200、出現與消失版面都不變、本身 role=status 且整頁 live 區 ≤ 1、再問相同回答也要捲。
  *   h      不退步:T46–T50、T67、T69 既有測試原樣綠(在既有測試檔跑,不在這裡)。
  * 「槽」= `.ask-panel` 的外層 `.answer-slot`(沒有外層就是 `.ask-panel` 自己);問中時只有外層也算(工單沒要求問中時一定有 `.ask-panel`)。
  * 量的是真 Chrome 算出來的矩形(getBoundingClientRect)與計算後樣式,不看原始碼字串。做法同 t69-*-render.test.ts(假側車在 t69-render-support.ts)。
@@ -523,6 +524,452 @@ describe('T70 g 深入進行中:輸入框回到「問這張卡…」、停用;�
     });
   }
 });
+
+// ───────────────────────────── 第三輪(顧問裁 A:深入狀態行放進 .dock、按鈕列正上方,走 dock 的流)
+
+const THREE = [
+  ['360×400', SMALL],
+  ['360×480', WIDE],
+  ['360×700', { width: 360, height: 700 }],
+] as const;
+const ROW = ['下一個', '換類別', '深入這個'] as const;
+
+interface LineFacts {
+  found: boolean;
+  tag: string;
+  el: [number, number, number, number]; // 狀態行元素矩形 left, top, right, bottom
+  text: [number, number, number, number]; // 那句字自己的矩形
+  vw: number;
+  vh: number;
+  dock: [number, number, number, number];
+  inDock: boolean;
+  rowTop: number;
+  hit: string;
+  hitOk: boolean;
+  dockAlpha: number;
+  dockHeight: number;
+  lineAlpha: number;
+  clipped: boolean;
+  textInside: boolean;
+  anchoredToDock: boolean;
+}
+/** 深入狀態行(含那句字的最小元素)的各項量測;都在頁面裡算 */
+const lineFacts = (page: AskApp['page']): Promise<LineFacts> =>
+  page.evaluate<LineFacts>(`(() => {
+    const needle = ${JSON.stringify(TEXT.deepenRunning)};
+    const none = { found: false, tag: '', el: [0, 0, 0, 0], text: [0, 0, 0, 0], vw: innerWidth, vh: innerHeight, dock: [0, 0, 0, 0], inDock: false, rowTop: 0, hit: '', hitOk: false, dockAlpha: 0, dockHeight: 0, lineAlpha: 0, clipped: true, textInside: false, anchoredToDock: false };
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent.includes(needle)) { node = n; break; }
+    const dock = document.querySelector('.dock');
+    if (!node || !node.parentElement || !dock) return none;
+    const el = node.parentElement;
+    const r = el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const t = range.getBoundingClientRect();
+    const d = dock.getBoundingClientRect();
+    const labels = ${JSON.stringify(ROW)};
+    const tops = [...document.querySelectorAll('button')].filter((b) => labels.includes(b.textContent.replace(/\\s+/g, ''))).map((b) => b.getBoundingClientRect().top);
+    const hitEl = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+    const alphaOf = (bg) => {
+      if (bg === 'transparent') return 0;
+      const m = bg.match(/rgba?\\(([^)]+)\\)/);
+      const parts = m ? m[1].split(/[\s,/]+/).filter(Boolean).map((v) => parseFloat(v)) : [];
+      return parts.length >= 4 ? parts[3] : parts.length === 3 ? 1 : 0;
+    };
+    const cs = getComputedStyle(el);
+    return {
+      found: true, tag: el.tagName, el: [r.left, r.top, r.right, r.bottom], text: [t.left, t.top, t.right, t.bottom], vw: innerWidth, vh: innerHeight,
+      dock: [d.left, d.top, d.right, d.bottom], inDock: dock.contains(el), rowTop: tops.length ? Math.min(...tops) : Number.NaN,
+      hit: hitEl ? hitEl.tagName + '.' + hitEl.className : 'null', hitOk: Boolean(hitEl) && (hitEl === el || el.contains(hitEl)),
+      dockAlpha: alphaOf(getComputedStyle(dock).backgroundColor), dockHeight: d.height,
+      lineAlpha: alphaOf(cs.backgroundColor),
+      clipped: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
+      textInside: t.left >= r.left - 1 && t.right <= r.right + 1 && t.top >= r.top - 1 && t.bottom <= r.bottom + 1,
+      anchoredToDock: cs.position === 'absolute' && dock.contains(el),
+    };
+  })()`);
+
+async function startDeepen(app: AskApp, where: 'top' | 'bottom'): Promise<void> {
+  await scrollTo(app.page, where);
+  await frames(app.page);
+  await deepenMode(app.page);
+  await clickButton(app.page, '深入這個');
+  expect(await has(app.page, TEXT.deepenRunning), `進入深入狀態要顯示「${TEXT.deepenRunning}」;畫面文字:${await pageText(app.page)}`).toBe(true);
+  await frames(app.page);
+}
+async function endDeepen(app: AskApp): Promise<void> {
+  await finishDeepen(app.page);
+  expect(await waitFor(app.page, `!document.body.innerText.includes(${JSON.stringify(TEXT.deepenRunning)})`, 10_000), '深入結束固定字樣要消失').toBe(true);
+  await frames(app.page);
+}
+
+describe('T70 g2 深入狀態行整個在 .dock 矩形內(容差 1 px),整個看得到(三種視窗 × 六級縮放 × 捲到底 / 捲到頂)', () => {
+  for (const [vname, viewport] of THREE) {
+    for (const where of ['bottom', 'top'] as const) {
+      describe(`${vname}、捲到${where === 'bottom' ? '底' : '頂'}`, () => {
+        let app: AskApp | undefined;
+        it.each(LEVELS)('縮放 %d:是 .dock 內的元素;矩形與字整個在視窗內、整個在 .dock 矩形內(≤1px)、自己有不透明底、字不被切;中心點點到的就是它', async (level) => {
+          app ??= await open({ viewport, tall: true });
+          const a = app;
+          await setZoom(a.page, level);
+          await loadCard(a.page);
+          await startDeepen(a, where);
+          const f = await lineFacts(a.page);
+          const tag = `${vname} 縮放 ${level} 捲到${where === 'bottom' ? '底' : '頂'}`;
+          const problems: string[] = [];
+          if (!f.found) problems.push(`${tag}:找不到狀態行`);
+          else {
+            const [l, t, r, b] = f.el;
+            const [tl, tt, tr, tb] = f.text;
+            const fmt = (v: number[]): string => v.map((x) => x.toFixed(1)).join(', ');
+            if (l < -1 || t < -1 || r > f.vw + 1 || b > f.vh + 1) problems.push(`${tag}:狀態行元素 [${fmt(f.el)}] 不整個在視窗 ${f.vw}×${f.vh} 內`);
+            if (tl < -1 || tt < -1 || tr > f.vw + 1 || tb > f.vh + 1) problems.push(`${tag}:那句字 [${fmt(f.text)}] 不整個在視窗 ${f.vw}×${f.vh} 內`);
+            if (!f.inDock) problems.push(`${tag}:狀態行要是 .dock 內的元素(DOM)`);
+            const [dl, dt, dr, db] = f.dock;
+            if (l < dl - 1 || r > dr + 1 || t < dt - 1 || b > db + 1) problems.push(`${tag}:狀態行 [${fmt(f.el)}] 不整個在 .dock [${fmt(f.dock)}] 內(容差 1 px;伸進內容區就是蓋住內容)`);
+            if (tl < dl - 1 || tr > dr + 1 || tt < dt - 1 || tb > db + 1) problems.push(`${tag}:那句字 [${fmt(f.text)}] 不整個在 .dock [${fmt(f.dock)}] 內`);
+            if (f.lineAlpha < 1) problems.push(`${tag}:狀態行自己的底色不透明度 ${f.lineAlpha}(要不透明,下面的字不能透出來)`);
+            if (f.clipped || !f.textInside) problems.push(`${tag}:字被切(scroll 範圍超出 ${f.clipped}、字矩形 [${fmt(f.text)}] 在元素 [${fmt(f.el)}] 內 ${f.textInside})`);
+            if (!f.hitOk) problems.push(`${tag}:狀態行中心點點到的是 ${f.hit}(被別的東西蓋住,不是那個狀態行 ${f.tag})`);
+            if (f.dockAlpha < 1) problems.push(`${tag}:.dock 底色不透明度 ${f.dockAlpha}(T49 要不透明)`);
+          }
+          expect(problems.join('\n')).toBe('');
+          await endDeepen(a);
+        });
+      });
+    }
+  }
+});
+
+describe('T70 a5 深入狀態行出現時 .dock 高 ≤ 200 px(各視窗各縮放)', () => {
+  for (const [vname, viewport] of THREE) {
+    it(`${vname}:六級縮放 × 捲到底 / 捲到頂,狀態行出現中與結束後 .dock 高度都 ≤ 200 px`, async () => {
+      const a = await open({ viewport, tall: true });
+      const rows: string[] = [];
+      for (const level of LEVELS) {
+        await setZoom(a.page, level);
+        for (const where of ['bottom', 'top'] as const) {
+          await loadCard(a.page);
+          await startDeepen(a, where);
+          const during = await lineFacts(a.page);
+          rows.push(`${level} ${where} 進行中:${during.dockHeight.toFixed(1)}`);
+          await endDeepen(a);
+          const after = await a.page.evaluate<number>(`document.querySelector('.dock').getBoundingClientRect().height`);
+          rows.push(`${level} ${where} 結束後:${after.toFixed(1)}`);
+        }
+      }
+      const over = rows.filter((r) => parseFloat(r.split(':')[1]!) > 200);
+      expect(over, `.dock 高度要 ≤ 200 px;實際:${rows.join('、')}`).toEqual([]);
+    });
+  }
+});
+
+describe('T70 g3 深入狀態行出現、消失兩個時刻:.dock 高、按鈕列各按鈕 y、內容區 scrollHeight 都不變(照 T69 容差 1 px)', () => {
+  for (const [vname, viewport] of THREE) {
+    for (const [cname, tall] of [['長卡', true], ['短卡', false]] as const) {
+      it(`${vname} ${cname}:六級縮放 × 捲到底 / 捲到頂;出現那刻與消失那刻,按鈕列(下一個、換類別、深入這個、問)矩形、.dock 上下緣與高、.hud-body scrollHeight 都跟沒有狀態行時一樣`, async () => {
+        const a = await open({ viewport, tall });
+        const problems: string[] = [];
+        const dockNow = (): Promise<{ top: number; bottom: number; height: number; scrollHeight: number }> =>
+          a.page.evaluate<{ top: number; bottom: number; height: number; scrollHeight: number }>(`(() => { const r = document.querySelector('.dock').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, scrollHeight: document.querySelector('.hud-body').scrollHeight }; })()`);
+        for (const level of LEVELS) {
+          await setZoom(a.page, level);
+          for (const where of ['bottom', 'top'] as const) {
+            const tag = `${cname} 縮放 ${level} 捲到${where === 'bottom' ? '底' : '頂'}`;
+            await loadCard(a.page);
+            await scrollTo(a.page, where);
+            await frames(a.page);
+            const base = await rects(a.page, true);
+            const baseDock = await dockNow();
+            await deepenMode(a.page);
+            await clickButton(a.page, '深入這個');
+            expect(await has(a.page, TEXT.deepenRunning), `${tag}:要出現深入狀態行`).toBe(true);
+            await frames(a.page);
+            const compare = async (when: string): Promise<void> => {
+              problems.push(...rectDiff(base, await rects(a.page, true), MAIN, 1).map((p) => `${tag} ${when}:${p}`));
+              const d = await dockNow();
+              for (const k of ['top', 'bottom', 'height', 'scrollHeight'] as const) if (Math.abs(d[k] - baseDock[k]) > 1) problems.push(`${tag} ${when}:.dock/內容區 ${k} 動了 ${baseDock[k].toFixed(1)} → ${d[k].toFixed(1)}`);
+            };
+            await compare('出現');
+            await endDeepen(a);
+            await compare('消失');
+          }
+        }
+        expect(problems.join('\n')).toBe('');
+      });
+    }
+  }
+});
+
+// ───────────────────────────── g4:狀態行不蓋住任何可用的按鈕、連結、輸入(特別是 T44 生成訊息的「取消」)
+
+interface Target {
+  label: string;
+  inDock: boolean;
+  cx: number;
+  cy: number;
+  rect: number[];
+  inView: boolean;
+  hit: string;
+  self: boolean;
+  byLine: boolean;
+}
+const targets = (page: AskApp['page']): Promise<Target[]> =>
+  page.evaluate<Target[]>(`(() => {
+    const needle = ${JSON.stringify(TEXT.deepenRunning)};
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let line = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent.includes(needle)) { line = n.parentElement; break; }
+    const dock = document.querySelector('.dock');
+    const sel = 'button, a[href], input, textarea, select, summary, [role="button"], [tabindex]:not([tabindex="-1"])';
+    const out = [];
+    for (const el of document.querySelectorAll(sel)) {
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
+      if (line && (el === line || line.contains(el))) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const cx = (r.left + r.right) / 2;
+      const cy = (r.top + r.bottom) / 2;
+      const inView = cx >= 0 && cx <= innerWidth && cy >= 0 && cy <= innerHeight;
+      const hit = inView ? document.elementFromPoint(cx, cy) : null;
+      out.push({
+        label: (el.textContent || el.getAttribute('placeholder') || el.tagName).replace(/\\s+/g, '').slice(0, 20) + '<' + el.tagName.toLowerCase() + '>',
+        inDock: Boolean(dock && dock.contains(el)), cx, cy, rect: [r.left, r.top, r.right, r.bottom], inView,
+        hit: hit ? hit.tagName.toLowerCase() + '.' + String(hit.className).slice(0, 30) : 'null',
+        self: Boolean(hit) && (hit === el || el.contains(hit)),
+        byLine: Boolean(hit && line && (hit === line || line.contains(hit))),
+      });
+    }
+    return out;
+  })()`);
+
+describe('T70 g4 深入狀態行不蓋住任何可用的按鈕 / 連結 / 輸入(含 T44 生成訊息的「取消」)', () => {
+  for (const [vname, viewport] of THREE) {
+    for (const [cname, tall] of [['長卡', true], ['短卡', false]] as const) {
+      it(`${vname} ${cname}(有先備按鈕):六級縮放 × 捲到底 / 捲到頂;畫面上每個可用元素中心點 elementFromPoint 不能點到狀態行;.dock 內的元素(含「取消」)一定點到自己`, async () => {
+        const a = await open({ viewport, tall, prereq: true });
+        const problems: string[] = [];
+        const rows: string[] = [];
+        let sawCancel = 0;
+        for (const level of LEVELS) {
+          await setZoom(a.page, level);
+          for (const where of ['bottom', 'top'] as const) {
+            const tag = `縮放 ${level} 捲到${where === 'bottom' ? '底' : '頂'}`;
+            await loadCard(a.page);
+            await startDeepen(a, where);
+            const list = await targets(a.page);
+            const lf = await lineFacts(a.page);
+            const lineText = `狀態行矩形 [${lf.el.map((v) => v.toFixed(1)).join(', ')}](左,上,右,下)、.dock 上緣 ${lf.dock[1].toFixed(1)}`;
+            const shown = list.filter((t) => t.inView);
+            const byLine = shown.filter((t) => t.byLine);
+            const dockBad = shown.filter((t) => t.inDock && !t.self);
+            const cancel = list.filter((t) => t.label.startsWith('取消'));
+            if (cancel.some((t) => t.inView && t.self)) sawCancel += 1;
+            rows.push(`${tag}:可用元素 ${list.length}、中心在視窗內 ${shown.length}、被狀態行蓋 ${byLine.length}、.dock 內沒點到自己 ${dockBad.length}、取消 ${cancel.length ? (cancel[0]!.self ? '點到自己' : '被 ' + cancel[0]!.hit + ' 蓋') : '找不到'}`);
+            for (const t of byLine) problems.push(`${tag}:「${t.label}」(中心 ${t.cx.toFixed(1)}, ${t.cy.toFixed(1)})被狀態行蓋住(元素矩形 [${t.rect.map((v) => v.toFixed(1)).join(', ')}];${lineText})`);
+            for (const t of dockBad) problems.push(`${tag}:.dock 內的「${t.label}」(中心 ${t.cx.toFixed(1)}, ${t.cy.toFixed(1)})點到的是 ${t.hit},不是自己`);
+            await endDeepen(a);
+          }
+        }
+        console.log(`[T70 g4 ${vname} ${cname}]\n${rows.join('\n')}`);
+        expect(sawCancel, `前提:深入進行中「取消」要出現在畫面上且點得到(每個情況都要);${rows.join(' | ')}`).toBe(LEVELS.length * 2);
+        expect(problems.join('\n')).toBe('');
+      });
+    }
+  }
+});
+
+// ───────────────────────────── g4b:狀態行矩形底下的每顆按鈕,那一刻都是 disabled(量,不以「本來就停用」為前提)
+
+interface Under {
+  label: string;
+  tag: string;
+  disabled: boolean;
+  ariaDisabled: boolean;
+  rect: number[];
+  overlap: number;
+  inDock: boolean;
+}
+const underLine = (page: AskApp['page']): Promise<{ line: number[]; under: Under[] }> =>
+  page.evaluate<{ line: number[]; under: Under[] }>(`(() => {
+    const needle = ${JSON.stringify(TEXT.deepenRunning)};
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let line = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent.includes(needle)) { line = n.parentElement; break; }
+    if (!line) return { line: [], under: [] };
+    const dock = document.querySelector('.dock');
+    const lr = line.getBoundingClientRect();
+    const under = [];
+    for (const el of document.querySelectorAll('button, a[href], input, textarea, select, summary, [role="button"], [tabindex]:not([tabindex="-1"])')) {
+      if (el === line || line.contains(el)) continue;
+      const r = el.getBoundingClientRect();
+      const w = Math.min(r.right, lr.right) - Math.max(r.left, lr.left);
+      const h = Math.min(r.bottom, lr.bottom) - Math.max(r.top, lr.top);
+      if (w <= 1 || h <= 1) continue;
+      under.push({ label: (el.textContent || el.getAttribute('placeholder') || el.tagName).replace(/\\s+/g, '').slice(0, 20) + '<' + el.tagName.toLowerCase() + '>', tag: el.tagName.toLowerCase(), disabled: Boolean(el.disabled), ariaDisabled: el.getAttribute('aria-disabled') === 'true', rect: [r.left, r.top, r.right, r.bottom], overlap: w * h, inDock: Boolean(dock && dock.contains(el)) });
+    }
+    return { line: [lr.left, lr.top, lr.right, lr.bottom], under };
+  })()`);
+
+describe('T70 g4b 狀態行矩形底下的每顆 .dock 內按鈕在那一刻都是 disabled(量出來,不以本來就停用為前提;內容區元素伸進 .dock 的那一截本來就被 .dock 蓋住,只記數字)', () => {
+  for (const [vname, viewport] of THREE) {
+    for (const [cname, tall] of [['長卡', true], ['短卡', false]] as const) {
+      it(`${vname} ${cname}(有先備按鈕):六級縮放 × 捲到底 / 捲到頂;與狀態行矩形重疊的 button / 連結 / 輸入 / summary 一定要 disabled`, async () => {
+        const a = await open({ viewport, tall, prereq: true });
+        const problems: string[] = [];
+        const rows: string[] = [];
+        for (const level of LEVELS) {
+          await setZoom(a.page, level);
+          for (const where of ['bottom', 'top'] as const) {
+            const tag = `縮放 ${level} 捲到${where === 'bottom' ? '底' : '頂'}`;
+            await loadCard(a.page);
+            await startDeepen(a, where);
+            const { line, under } = await underLine(a.page);
+            rows.push(`${tag}:狀態行 [${line.map((v) => v.toFixed(1)).join(', ')}] 底下 ${under.length} 個:${under.map((u) => `${u.label}${u.inDock ? '(.dock 內)' : '(內容區,本來就在 .dock 底下)'}${u.disabled || u.ariaDisabled ? '=停用' : '=可用'}`).join('、') || '無'}`);
+            // 狀態行整個在 .dock 矩形內(g2),內容區元素伸進 .dock 範圍的那一截本來就被不透明的 .dock 蓋住,不是狀態行蓋的;.dock 內的每顆都要 disabled。
+            for (const u of under.filter((x) => x.inDock)) if (!(u.disabled || u.ariaDisabled)) problems.push(`${tag}:狀態行 [${line.map((v) => v.toFixed(1)).join(', ')}] 底下的「${u.label}」[${u.rect.map((v) => v.toFixed(1)).join(', ')}] 不是 disabled(重疊面積 ${u.overlap.toFixed(0)} px²)`);
+            await endDeepen(a);
+          }
+        }
+        console.log(`[T70 g4b ${vname} ${cname}]\n${rows.join('\n')}`);
+        expect(rows.length).toBe(LEVELS.length * 2);
+        expect(problems.join('\n')).toBe('');
+      });
+    }
+  }
+});
+
+// ───────────────────────────── g4c:不新增遮蓋——有狀態行時被「.dock + 狀態行」蓋住的內容區元素,不比沒有狀態行時被 .dock 蓋住的多(集合 B ⊆ A、每個元素被蓋的高度不增加,容差 0.5 px)
+
+type Cover = Record<string, number>;
+/** 內容區(.dock 以外)每個元素被「蓋住區」蓋掉的高度:蓋住區 = .dock 上緣(有狀態行時取 .dock 與狀態行較高的上緣)到底。只收有蓋到的。 */
+const coverage = (page: AskApp['page']): Promise<Cover> =>
+  page.evaluate<Cover>(`(() => {
+    const dock = document.querySelector('.dock');
+    const body = document.querySelector('.hud-body');
+    const needle = ${JSON.stringify(TEXT.deepenRunning)};
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let line = null;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent.includes(needle)) { line = n.parentElement; break; }
+    let top = dock.getBoundingClientRect().top;
+    if (line) top = Math.min(top, line.getBoundingClientRect().top);
+    const out = {};
+    let i = 0;
+    for (const el of body.querySelectorAll('*')) {
+      i += 1;
+      if (dock.contains(el) || el.contains(dock) || (line && (el === line || line.contains(el)))) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const covered = Math.min(r.height, Math.max(0, r.bottom - top));
+      if (covered > 0.5) out[el.tagName.toLowerCase() + '#' + i + ':' + (el.textContent || '').replace(/\\s+/g, '').slice(0, 12)] = covered;
+    }
+    return out;
+  })()`);
+
+describe('T70 g4c 深入狀態行不新增遮蓋:被蓋住的內容區元素不多一個、也不多蓋一截', () => {
+  for (const [vname, viewport] of THREE) {
+    for (const [cname, tall] of [['長卡', true], ['短卡', false]] as const) {
+      it(`${vname} ${cname}(有先備按鈕):六級縮放 × 捲到底 / 捲到頂;同一格量兩次(沒狀態行 A、有狀態行 B),B ⊆ A 且每個元素被蓋高度不增加(≤ 0.5 px)`, async () => {
+        const a = await open({ viewport, tall, prereq: true });
+        const problems: string[] = [];
+        const rows: string[] = [];
+        for (const level of LEVELS) {
+          await setZoom(a.page, level);
+          for (const where of ['bottom', 'top'] as const) {
+            const tag = `縮放 ${level} 捲到${where === 'bottom' ? '底' : '頂'}`;
+            await loadCard(a.page);
+            await scrollTo(a.page, where);
+            await frames(a.page);
+            const before = await coverage(a.page);
+            await deepenMode(a.page);
+            await clickButton(a.page, '深入這個');
+            expect(await has(a.page, TEXT.deepenRunning), `${tag}:要出現深入狀態行`).toBe(true);
+            await frames(a.page);
+            const during = await coverage(a.page);
+            const names = (c: Cover): string[] => Object.keys(c).map((k) => k.replace(/#\d+/, ''));
+            const strip = (k: string): string => k;
+            const extra = Object.keys(during).filter((k) => !(strip(k) in before));
+            const grew = Object.keys(during).filter((k) => k in before && during[k]! > before[k]! + 0.5);
+            rows.push(`${tag}:沒狀態行被蓋 ${Object.keys(before).length} 個、有狀態行被蓋 ${Object.keys(during).length} 個、多蓋的元素 ${extra.length}、多蓋一截 ${grew.length}${Object.keys(before).length ? `(A:${names(before).join('、')})` : ''}`);
+            for (const k of extra) problems.push(`${tag}:多蓋了「${k.replace(/#\d+/, '')}」${during[k]!.toFixed(1)} px(沒狀態行時沒被蓋)`);
+            for (const k of grew) problems.push(`${tag}:「${k.replace(/#\d+/, '')}」被蓋高度 ${before[k]!.toFixed(1)} → ${during[k]!.toFixed(1)} px`);
+            await endDeepen(a);
+          }
+        }
+        console.log(`[T70 g4c ${vname} ${cname}]\n${rows.join('\n')}`);
+        expect(rows.length).toBe(LEVELS.length * 2);
+        expect(problems.join('\n')).toBe('');
+      });
+    }
+  }
+});
+
+// ───────────────────────────── g5:讀屏——狀態行本身是 live 區(role=status 或 aria-live=polite),整頁 live 區 ≤ 1、沒有 assertive
+
+describe('T70 g5 深入進行中:狀態行本身 role="status"(或 aria-live=polite),整頁 live 區 ≤ 1 個、沒有 assertive', () => {
+  for (const [vname, viewport] of THREE) {
+    it(`${vname}:深入進行中數 [aria-live]、role=status|alert|log 的元素`, async () => {
+      const a = await open({ viewport, tall: true });
+      await loadCard(a.page);
+      const info = (): Promise<{ n: number; assertive: number; kinds: string[]; lineLive: boolean; lineKind: string }> =>
+        a.page.evaluate<{ n: number; assertive: number; kinds: string[]; lineLive: boolean; lineKind: string }>(`(() => {
+          const els = [...document.querySelectorAll('[aria-live]:not([aria-live="off"]), [role="status"], [role="alert"], [role="log"]')];
+          const needle = ${JSON.stringify(TEXT.deepenRunning)};
+          const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          let line = null;
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.textContent.includes(needle)) { line = n.parentElement; break; }
+          const live = line && (line.getAttribute('role') === 'status' || line.getAttribute('aria-live') === 'polite');
+          return {
+            n: els.length,
+            assertive: els.filter((e) => e.getAttribute('aria-live') === 'assertive' || e.getAttribute('role') === 'alert').length,
+            kinds: els.map((e) => e.tagName.toLowerCase() + '[' + (e.getAttribute('role') || '') + '|' + (e.getAttribute('aria-live') || '') + ']'),
+            lineLive: Boolean(live),
+            lineKind: line ? line.tagName.toLowerCase() + '[' + (line.getAttribute('role') || '') + '|' + (line.getAttribute('aria-live') || '') + ']' : '找不到',
+          };
+        })()`);
+      await startDeepen(a, 'bottom');
+      const during = await info();
+      expect(during.lineLive, `狀態行本身要 role="status" 或 aria-live="polite"(實際 ${during.lineKind})`).toBe(true);
+      expect(during.n, `整頁 live 區數量 ≤ 1(進行中:${during.kinds.join(',') || '無'})`).toBeLessThanOrEqual(1);
+      expect(during.assertive, `不能是 assertive / role=alert(進行中:${during.kinds.join(',')})`).toBe(0);
+      await endDeepen(a);
+    });
+  }
+});
+
+// ───────────────────────────── Z11:再問得到「完全相同」的答案 / 錯誤,出現那刻也要捲(狀態轉換 = 問中 → 答案)
+
+for (const [vname, viewport] of VIEWPORTS) {
+  describe(`T70 Z11 再問得到完全相同的回答也要捲到可見(${vname}、長卡)`, () => {
+    const SAME: [string, AskReply, string][] = [
+      ['答案', SHORT_ANSWER, '因為清單已經排好了'],
+      ['錯誤(沒問成)', { error: 'failed', message: SIDECAR_MESSAGES.failed }, TEXT.failed],
+    ];
+    it.each(SAME)('同一個%s問兩次:第二次問中時使用者捲到頂,放行後槽整個在可見區、字也在', async (_name, reply, needle) => {
+      const a = await open({ viewport, tall: true });
+      await loadCard(a.page);
+      await sendAndWait(a, 'Q-same-1', reply);
+      await release(a, needle);
+      expect(notVisible(await slotFacts(a.page), `${vname}:第一次`).join('\n'), '前提:第一次出現就看得到').toBe('');
+      await sendAndWait(a, 'Q-same-2', reply);
+      expect(await pageText(a.page), '前提:第二次問中時,上一次的回答已不在畫面上(才分得出「問中 → 回答」)').not.toContain(needle);
+      await scrollTo(a.page, 'top');
+      await frames(a.page);
+      expect((await slotFacts(a.page)).scrollTop, '前提:使用者已把內容捲到頂').toBe(0);
+      await release(a, needle);
+      const facts = await slotFacts(a.page);
+      const problems = notVisible(facts, `${vname}:第二次(完全相同的回答)`);
+      const r = await textRect(a.page, needle);
+      if (!r) problems.push('第二次的回答字樣找不到');
+      else if (r.top < facts.bodyTop - 1 || r.bottom > facts.dockTop + 1) problems.push(`第二次的回答字樣(${r.top.toFixed(1)}~${r.bottom.toFixed(1)})不在可見區(${facts.bodyTop.toFixed(1)}~${facts.dockTop.toFixed(1)})`);
+      expect(problems.join('\n')).toBe('');
+    });
+  });
+}
 
 // 「再問」按鈕在送出後也要能按(不是 T70 新規則,只是避免測試自己卡住)
 describe('T70 前提檢查', () => {
