@@ -1,0 +1,16 @@
+{
+  "packageManager": "npm",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "MUTATE_TEST_GLOB='packages/core/src/ingest/t72-{outline,topics-file}.test.ts' VITEST_MAX_WORKERS=1 npx vitest run --bail=1 --config vitest.mutate.config.ts"
+  },
+  "reporters": ["clear-text", "progress-append-only", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/t72.json" },
+  "coverageAnalysis": "off",
+  "concurrency": 2,
+  "dryRunTimeoutMinutes": 15,
+  "timeoutMS": 120000,
+  "mutate": ["packages/core/src/ingest/outline.ts", "packages/core/src/ingest/topics-file.ts"],
+  "thresholds": { "high": 90, "low": 80, "break": 0 },
+  "ignorePatterns": ["reports", "dist", "apps/desktop/src-tauri/target"]
+}
