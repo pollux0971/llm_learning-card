@@ -2,7 +2,8 @@
 
 - 工單:`docs/tickets/T72-ingest-outline.md`;被驗分支 `t72-start` = `2b559f1acdc67c8a951a5d515a05434f2dde4a88`(基底 `t72-red` e7bbead → origin/main a738c4c);被驗 tree sha `511659f4bc1ba67d97d10f85c8e3b3bee58a6d8c`(i9 `/data/python/wt/t72i`,`git status` 乾淨,無 `.env`)。
 - 日期:2026-12-02;機器:i9(ssh mint),`unset DBUS_SESSION_BUS_ADDRESS DISPLAY`、`VITEST_MAX_WORKERS=1`;驗收者 -1d。開跑前 `pgrep -c chrome` = 0、load 1.07。
-- **結論:有阻擋項。** 變異分數 **67.90%(< 80%)**,工單 must_catch 最後一條與驗收條件「變異 ≥ 80%」不過;功能與其他條件都過(見 §10)。
+- **結論(第一輪,被驗 2b559f1):有阻擋項。** 變異分數 67.90%(< 80%);功能與其他條件都過(§10)。
+- **結論(第二輪,被驗 `t72-red2` 5f5f598 = t72-start 加 -ff 的補測檔):通過。** 變異分數 **88.59%(≥ 80%)**,見 §11。
 
 ## 1. 測試作者(非作者反向驗證)
 
@@ -159,3 +160,60 @@
 
 - LLM 真呼叫 0;i9 CPU:基準約 3 分、55 個改壞約 45 分(各約 45 秒)+ 6 個 cucumber 補跑約 4 分、Stryker 約 30 分。驗收端美元:不知道。工單預算 `budget_usd: 3`(worker/真呼叫 golden 另算)。
 - **結論:有阻擋項(變異 67.90% < 80%,存活者主要是使用者看到的字與探測/參數沒測)。** 功能面無已知錯誤:基準全綠、must_catch 逐條有紅、字樣分辨過關、受保護檔 0 行、learning/ 前後相同。補測(§8)後重跑 Stryker 與整鏈,再給結論。
+
+---
+
+# 第二輪:被驗 `t72-red2` = `5f5f598b700283c9c299ae42706253ab5c5245ea`(t72-start 2b559f1 + `t72-supplement.test.ts`)
+
+- 被驗 tree sha `16177e0b7e8489e1ec5e4739d58c59c551895bce`(i9 `/data/python/wt/t72i`,`git checkout --detach t72-red2`,`git status` 乾淨)。日期 2026-12-02;驗收者 -1d。跑前 `pgrep -c chrome` = 0、load 0.87。
+- 作者檢查:`git diff --stat t72-start t72-red2` 只有一個檔 `packages/core/src/ingest/t72-supplement.test.ts`(+530,49 條);commit `5f5f598` 作者是測試角色(-ff);實作與既有測試 0 行。
+- 非作者核新檔:檔內唯一的寫入是 `writeFileSync(file, numbered(four))`,目標是 `mkdtempSync(join(tmpdir(), 'lc-t72-supp-'))` 的暫存目錄;`makeLearning` 都是 mkdtemp;CLI 子行程用 `--fake` 且 `--out` 指暫存目錄。沒有 `rmSync`/`unlink`/`rename`,沒有指向 `learning/`、`state/`、`raw/` 的路徑,沒有讀 `process.env` 的金鑰(只有拿掉 `NODE_OPTIONS` 後傳給子行程)。
+
+## 11. 第二輪結果
+
+| 項目 | 結果 |
+|---|---|
+| `npx tsc --noEmit` | rc=0 |
+| `VITEST_MAX_WORKERS=1 npx vitest run packages/core/src/ingest/ packages/core/src/prompt-quality/` | **Test Files 68 passed (68);Tests 1282 passed (1282)**(第一輪 67/1233;多 1 檔 49 條) |
+| cucumber `@ingest-pipeline and @phase-5 and not @manual` | 8 scenarios (8 passed);40 steps (40 passed) |
+| cucumber `@ingest-pipeline and not @phase-5` | 37 scenarios (37 passed);229 steps (229 passed) |
+| cucumber `@prompt-quality and @phase-2` | 22 scenarios (22 passed);85 steps (85 passed) |
+| **Stryker** `npm run mutate -- ~/stryker.t72-ingest-outline.json` | `All files | 88.59 | 88.59 | 333 killed | 1 timeout | 43 survived | 0 no cov | 0 errors`;`outline.ts` **91.06%**(111 殺 + 1 timeout / 11 存活)、`topics-file.ts` **87.40%**(222 殺 / 32 存活) |
+
+**我的疏失(要寫清楚):** 第一次重跑 Stryker 時,設定檔的測試範圍 `MUTATE_TEST_GLOB='…/t72-{outline,topics-file}.test.ts'` 沒有包含新補的 `t72-supplement.test.ts`,分數原封不動 67.90%(那份結果作廢,存在 i9 `~/t72-stryker-r2-noglob.out`)。我把 glob 改成 `t72-{outline,topics-file,supplement}.test.ts`(**設定檔已更新並在本分支 commit**)重跑,上表是重跑結果。第一輪 §5 的設定描述請以本節為準。
+
+### 存活者分類(43 個,逐條對照)
+
+**等效或不可觀察(約 23):**
+- `outline.ts:89` / `topics-file.ts:97` `} catch {` 改成 `return false`(原本就回 `false`/`undefined`,呼叫端 `!(await …)` 看不出差別)。
+- `outline.ts:108` `lastError = ''` 初值:迴圈第一次一定先賦值才會用到。
+- `topics-file.ts:31` `\s+` → `\s`:前綴後的空白之後 `normalizeTopic` 會 trim 與併空白,結果相同。
+- `topics-file.ts:39` 三個(= 第一輪 T3):`trimmed === ''` 是多餘守衛,`topic === ''` 同樣會 return。
+- `topics-file.ts:48` `line: index - 1`:非超長行的 `line` 沒有被任何地方使用。
+- `topics-file.ts:185:85` `?? r.message`:`split('\n')[0]` 一定有值。
+- `topics-file.ts:191` 兩個(`true &&`、`>= 0`):`entries` 不可能是空的(0 個有效主題在更前面就拒絕了)。
+- `topics-file.ts:180:13`、`181:13` `true ? {today: …}`:明確傳 `undefined` 與不傳在 T55 裡行為相同(只有型別層 `exactOptionalPropertyTypes` 會不同)。
+- `outline.ts:70:19` 把 `?.title` 改成 `.title`:`raw` 為 `null` 時丟 TypeError,同樣落入壞回應重試路徑(只有原因文字不同)。
+- `outline.ts:49:10`、`topics-file.ts:103:10/11`、`outline.ts:49:80` 等 `firstLine` 的 `.split('\n')[0]`、trim:多行錯誤只取第一行的美化,功能不變。
+- `outline.ts:53:29/59` 與 prompt 組合時的分隔 `---` 字串:模型輸入的格式分隔,mock 回應不看。
+- `outline.ts:71:59`、`74:85`、`75:54` 錯誤訊息裡的第幾筆 `i + 1` 改成 `i - 1`:只改訊息裡的序號。
+
+**非阻擋的小缺口(約 20,不影響結論,建議之後順手補):**
+1. `topics-file.ts:133:60`:`listCategories(...).find((c) => c.id === opts.category)` 的比較條件改成 `true` 沒被抓到——**沒有測試在「已有別的分類(特別是 `require_raw: true`)」時建立一個新分類**。這條是實質邏輯缺口。
+2. `topics-file.ts:186–187`:包 `generateFromTopic` 的 `catch`(丟錯當 `failed` 繼續)整段沒測;目前 T55 失敗是回傳不是丟錯,所以現在不會觸發,但日後會。
+3. `topics-file.ts:137:30` 離線訊息的字、`:140:38` `spendStatus` 預設值、`outline.ts:103:17` `spendStatus` 預設值:CLI 一定會傳,預設值是沒人走的路。
+4. `topics-file.ts:91/159/163/184/187` 的 `cardIds`/`entries` 內容(拒絕時 `entries: []`、`invalid`/`already` 的 `cardIds: []`):沒有斷言陣列內容。
+5. `topics-file.ts:166:9`、`196:7`、`117:46`:中途日上限停下之後,後面的主題是否再次查日上限、停下那句在沒停時是否多一個空行、`原因不明` 備援文字。
+
+## 12. learning/ 前後與花費
+
+| | 檔案數 | 整體雜湊 | 帳本行數 | cache |
+|---|---|---|---|---|
+| 前(第二輪開工,也等於第一輪收工) | 68 | a28107244be0840a | 130 | 498 |
+| 後 | 68 | a28107244be0840a | 130 | 498 |
+
+前後相同。LLM 真呼叫 0;i9:基準約 3 分、Stryker 約 25 分(含錯誤範圍那次約 25 分作廢)。
+
+## 13. 結論(第二輪)
+
+**通過。** 變異 88.59% ≥ 80%;基準、cucumber、12p2 全綠;補測檔只含一個新檔、作者與寫入檢查過;受保護檔與實作 0 行改動;learning/ 前後相同。存活者無一是功能錯誤;§11 的小缺口 1(新分類與既有分類並存)建議之後補一條。golden **真呼叫**可由協調者排(須先確認 `outline.md` 沒有未提交修改、前後記 llm-spend,見工單「花費」)。

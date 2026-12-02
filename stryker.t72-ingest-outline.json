@@ -2,7 +2,7 @@
   "packageManager": "npm",
   "testRunner": "command",
   "commandRunner": {
-    "command": "MUTATE_TEST_GLOB='packages/core/src/ingest/t72-{outline,topics-file}.test.ts' VITEST_MAX_WORKERS=1 npx vitest run --bail=1 --config vitest.mutate.config.ts"
+    "command": "MUTATE_TEST_GLOB='packages/core/src/ingest/t72-{outline,topics-file,supplement}.test.ts' VITEST_MAX_WORKERS=1 npx vitest run --bail=1 --config vitest.mutate.config.ts"
   },
   "reporters": ["clear-text", "progress-append-only", "json"],
   "jsonReporter": { "fileName": "reports/mutation/t72.json" },
