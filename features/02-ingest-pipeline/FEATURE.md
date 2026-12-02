@@ -12,6 +12,7 @@
 - 產生 level 1 子卡
 - 標 prereqs、寫 deps.json、跑拓樸排序
 - `require_raw` 開關與無 raw 時的 LLM 生成
+- 無 raw、從零學一個科目:先請模型列大綱(只印不存),使用者刪減後,每個保留的主題照主題生成走(phase-5)
 - raw 變更時標 stale
 
 ## 不在範圍
@@ -62,6 +63,7 @@ npx tsx scripts/ingest.ts --fake --file contracts/fixtures/raw/security-basics.m
 | 2 | 考題、level 1、依賴圖 | I1 | done | 2026-09-03 |
 | 3 | require_raw、無 raw 生成、增量與 stale | I4 | done | 2026-10-26 |
 | 4 | level 1 子卡生成時看得到同分類的其他卡(`already_covered`,T18) | 不綁整合點 | done | 2026-10-17 |
+| 5 | 無 raw 的科目:先出大綱、使用者確認或刪減、再逐主題生成(T72,ADR-087) | 不綁整合點 | todo | |
 
 ## 驗收方式
 
