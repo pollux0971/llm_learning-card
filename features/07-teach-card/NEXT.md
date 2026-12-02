@@ -4,9 +4,9 @@
 
 | 欄位 | 值 |
 |---|---|
-| 已完成 | phase-5(2026-11-22:T67 今日負擔提示〔側車 `teach.load`、共用 `estimateTomorrowFrom`、頁尾提示〕;@manual `docs/reviews/T67-manual-2026-11-21.md` 顧問判通過,O1〔最小視窗黏底塊佔內文高度 43%〕照現狀收,另一種做法記低優先)、phase-4(2026-10-25:T46 折疊與圖片放大、T47 縮放與黏底與視窗、T48 修補〔圖片放大層〕、T49 修補〔黏底塊不透明、不留縫〕;@manual `docs/reviews/T46-manual-2026-10-24.md`、`docs/reviews/T47-manual-2026-10-24.md`、`docs/reviews/T49-manual-2026-10-25.md` 顧問判通過;F2〔捲到底按鈕上移 1.29 px〕交 T50 小票)、phase-3(2026-10-24:T43 實作〔背景生成、可取消〕、T44 修補〔生成中的畫面跟著更新〕;@manual `docs/reviews/T43-manual-2026-10-24.md`〔F1/F2 不過〕與重做 `docs/reviews/T44-manual-2026-10-24.md`〔全過〕顧問判通過)、phase-2(2026-10-23:T37 實作、T40 修補〔兩視窗共用側車〕;@manual 重做 `docs/reviews/T40-manual-2026-10-23.md` 顧問判通過)、phase-1(2026-09-03) |
-| 進行中 | phase-6 上半 T68(核心與側車)已合併 2026-11-25〔驗收 [acceptance-T68-red.md](../../docs/reviews/acceptance-T68-red.md)、[acceptance-T68-impl.md](../../docs/reviews/acceptance-T68-impl.md),變異 ask 84.44%、routing 97.73%〕;下半 T69(畫面)待派 |
-| 下一個 | phase-6 問 AI(`ready`,2026-11-25 使用者 `/feature` 確認,ADR-086;工單 T68〔核心與側車〕、T69〔畫面〕) |
+| 已完成 | phase-6(2026-12-02:T68 核心與側車〔驗收 [acceptance-T68-red.md](../../docs/reviews/acceptance-T68-red.md)、[acceptance-T68-impl.md](../../docs/reviews/acceptance-T68-impl.md),變異 ask 84.44%、routing 97.73%〕、T69 問 AI 面板、T70 答案要看得到〔顧問裁 B;變異 AskPanel.svelte 38/38 100%〕;@manual [T69](../../docs/reviews/T69-manual-2026-12-01.md)、[T70](../../docs/reviews/T70-manual-2026-12-02.md) 顧問判通過;已知限制:360×400 子卡的問答區比可見區高 2.3–2.6px 並要往上捲約 37px 才能再問〔T71 草稿,低優先〕)、phase-5(2026-11-22:T67 今日負擔提示〔側車 `teach.load`、共用 `estimateTomorrowFrom`、頁尾提示〕;@manual `docs/reviews/T67-manual-2026-11-21.md` 顧問判通過,O1〔最小視窗黏底塊佔內文高度 43%〕照現狀收,另一種做法記低優先)、phase-4(2026-10-25:T46 折疊與圖片放大、T47 縮放與黏底與視窗、T48 修補〔圖片放大層〕、T49 修補〔黏底塊不透明、不留縫〕;@manual `docs/reviews/T46-manual-2026-10-24.md`、`docs/reviews/T47-manual-2026-10-24.md`、`docs/reviews/T49-manual-2026-10-25.md` 顧問判通過;F2〔捲到底按鈕上移 1.29 px〕交 T50 小票)、phase-3(2026-10-24:T43 實作〔背景生成、可取消〕、T44 修補〔生成中的畫面跟著更新〕;@manual `docs/reviews/T43-manual-2026-10-24.md`〔F1/F2 不過〕與重做 `docs/reviews/T44-manual-2026-10-24.md`〔全過〕顧問判通過)、phase-2(2026-10-23:T37 實作、T40 修補〔兩視窗共用側車〕;@manual 重做 `docs/reviews/T40-manual-2026-10-23.md` 顧問判通過)、phase-1(2026-09-03) |
+| 進行中 | 無 |
+| 下一個 | I4 人工確認(使用者試用,顧問重排);T71(低優先,不派) |
 
 ## Gate
 
@@ -33,6 +33,8 @@
 - [x] 跨資料夾:03 phase-2 `done`(router 與真的雲端呼叫)
 - [x] 契約:1.6.0 的 `teach.ask`(使用者 2026-11-25 選 A,ADR-086)
 - [x] 整合:無(屬 I5,但不等 I4 的人工確認:只加一塊面板,不改下一個、換類別、深入的行為)
+
+(2026-12-02 已 `done`。)
 
 做法的界線(ADR-086):
 - 側車加一個動作 `teach.ask`,跟 `teach.*` 其他動作同一條路(ADR-075、ADR-077);不收路徑、不收任意卡 id,只對側車目前那張卡。
