@@ -10,7 +10,9 @@ must_catch:
   - 只印大綱的那一步寫了任何東西(分類目錄、categories.yaml、state/、log 以外的檔):場景 2 與單元測試必須紅(跑前跑後整個輸出目錄比對)
   - 只印大綱的那一步在分類不存在時建了分類:場景 2 必須紅
   - 大綱少於 8 個或多於 12 個還算成功、有空主題、有重複主題:場景 1 與單元測試必須紅
-  - 大綱不是由淺到深(順序被打亂或排序被丟掉):單元測試必須紅(假 router 回固定順序,輸出要同序)
+  - 輸出順序與模型回傳順序不同:單元測試必須紅(假 router 回固定順序,輸出要同序)
+  - stdout 混進說明文字,或原樣餵給 --topics-file 解析不出同樣的 N 個主題:場景 1 與單元測試必須紅
+  - 同一份主題檔重跑又呼叫 LLM 或又寫卡:場景(重跑)必須紅
   - 離線(沒有雲端也沒有本機)還是印出東西、或呼叫了 LLM:場景 5 必須紅
   - 今日花費已達上限或算不出來(llm-spend 退出碼 1 或 2)還是呼叫了 LLM:場景 6 必須紅
   - 主題檔刪掉的行還是被生成、主題檔的順序被改:場景 3、4 必須紅
@@ -28,7 +30,7 @@ must_catch:
 
 # 工單 T72:02-ingest-pipeline phase-5 —— 無 raw 的科目先出大綱、使用者確認、再逐主題生成
 
-> 狀態:**草稿,待技術顧問審**(2026-12-02 協調者起草)。顧問的取捨與使用者的 `/feature`(選 A)見 ADR-087。起草者只寫規格,不寫程式。
+> 狀態:**顧問 2026-12-02 審過**(改 4 點已併入:stdout/stderr 分流、順序場景改驗模型順序、加重跑場景、ADR accepted;超過 20 個整份拒絕、不靜默拿掉)。2026-12-02 協調者起草。顧問的取捨與使用者的 `/feature`(選 A)見 ADR-087。起草者只寫規格,不寫程式。
 > 實作:開發 worker(Claude sonnet,見 SKILL §4g 第 21 條與 2026-11-25 記憶);紅測試(步驟定義、單元測試、golden 輸入與 `--fake` 回應):測試 agent(-ff);驗收含變異:驗收 agent(-1d);**真呼叫的 golden run:協調者在主簽出跑,顧問評分。**
 > 依據:`../../features/02-ingest-pipeline/phase-5.feature`;`T55-ingest-topic-generation.md`(主題生成、`topic:` 鍵、主題正規化與 200 字元上限);`../../contracts/types.md` §7(`LlmTask` 不動)、§12(不新增 `state/` 檔);CLAUDE.md 硬規則 4(ADR-032)。
 > 基底:main。**這張會花真錢,見「花費」。**
@@ -51,7 +53,7 @@ must_catch:
 - 回應:JSON 陣列,每個元素 `{ "title": "<主題,一行>" }`(只要一個欄位;內部格式是軟約定,zod 驗)。
   - 8–12 個。少於 8 或多於 12、有空字串、(NFC 與空白正規化後)重複 → 視為壞回應,**重試一次**(用既有的重試機制,不新造),仍壞 → 失敗,退出碼 1,什麼都不寫。
   - 每個 title 照 T55 的上限(≤ 200 字元),超過算壞回應。
-- 輸出到 stdout:先一行說明(「以下是『<科目>』的大綱,共 N 項。存成文字檔、刪掉不要的行,再用 --topics-file 生成」),接著 `1. <主題>` … `N. <主題>` 每行一項。
+- 輸出:**說明那一行印到 stderr**(「存檔:加上 > topics.txt,刪掉不要的行,再用 --topics-file topics.txt」);**stdout 只放** `1. <主題>` … `N. <主題>`,每行一項,順序就是模型回傳的順序。stdout 原樣存成檔就是可用的主題檔(單元測試:把 stdout 原樣餵給 --topics-file 的解析,得到同樣的 N 個主題)。「由淺到深」由 prompt 要求、golden 與 @manual 判,不在自動場景驗。
 - **一個位元組都不寫**:不建分類、不寫 categories.yaml、不寫 state/、不寫卡。(帳本的 `llm_call` 行由 router 照舊追加,那是花費紀錄,不算「寫東西」,測試要把它排除並寫明。)
 
 ### 2. 確認後生成(第二步)
@@ -110,7 +112,7 @@ must_catch:
 | 層 | 指令 | 過的條件 |
 |---|---|---|
 | 單元 | `VITEST_MAX_WORKERS=1 npx vitest run packages/core/src/ingest/ packages/core/src/prompt-quality/` | 全綠,含新測試 |
-| 場景 | `NODE_OPTIONS=--import=tsx npx cucumber-js --tags '@ingest-pipeline and @phase-5 and not @manual' --format summary` | 全綠(7 個自動場景) |
+| 場景 | `NODE_OPTIONS=--import=tsx npx cucumber-js --tags '@ingest-pipeline and @phase-5 and not @manual' --format summary` | 全綠(8 個自動場景) |
 | 不退步 | `--tags '@ingest-pipeline and not @phase-5'` | 全綠(拿位子) |
 | golden(假) | `npx tsx scripts/prompt-check.ts --golden --set ingest.outline --fake --out <暫存目錄>` | 3 個輸出,機器檢查都過 |
 | golden(真) | 見「花費」 | 機器檢查過;顧問評分過 |
@@ -121,7 +123,7 @@ must_catch:
 
 **紅測試**(測試 agent):
 
-- 場景 1–7 的步驟定義(假 router,會數呼叫次數;假 `llm-spend`;假離線)。在 main 上紅,紅的原因是「還沒有 `--outline`、`--topics-file`」。
+- 場景 1–8 的步驟定義(含「重跑同一份主題檔」)(假 router,會數呼叫次數;假 `llm-spend`;假離線)。在 main 上紅,紅的原因是「還沒有 `--outline`、`--topics-file`」。
 - 單元測試:`must_catch` 每一條至少一個。另加:大綱回應格式(缺欄位、非陣列、非 JSON)壞回應重試一次;主題檔解析(編號、`1)`、`-`、`*`、`#`、空行、全形空白、CRLF);檔案裡 21 個有效主題拒絕、20 個過;跑前跑後輸出目錄比對;每主題呼叫前再查日上限。
 - golden:`ingest.outline` 的三個輸入、`--fake` 回應(放 `packages/core/src/prompt-quality/fixtures/llm/`,`prompt_contains` 標記唯一)、登記表測試。
 - 紅綠寫進 commit 說明。`.feature` 有錯就回報顧問,不改。

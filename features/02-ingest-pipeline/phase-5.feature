@@ -9,7 +9,8 @@ Feature: A beginner outline for a subject with no raw material
     Given the category networking allows generation and has no raw material
     When ingest runs with an outline request for the subject "computer networks"
     Then between 8 and 12 numbered topics are shown
-    And the topics are ordered from basic to advanced
+    And the topics are shown in the order the model returned them
+    And the standard output can be used as a topics file as it is
     And no topic is empty and no two topics are the same
 
   Scenario: Showing the outline writes nothing to disk
@@ -31,6 +32,13 @@ Feature: A beginner outline for a subject with no raw material
     When ingest runs with that topics file for the category networking
     Then only the 2 remaining topics are generated
     And no card is written for a deleted topic
+
+  Scenario: Running the same topics file again generates nothing new
+    Given the learner already generated cards from a topics file
+    When ingest runs again with the same topics file
+    Then no model call is made
+    And no card is written
+    And it reports that every topic was generated before
 
   Scenario: A new category is created when the confirmed topics are generated
     Given the category networking is not configured
@@ -57,6 +65,7 @@ Feature: A beginner outline for a subject with no raw material
   Scenario: The outline for computer networks reads like a real beginner course
     Given a real outline was generated for the subject "網路概論"
     When the advisor reads the topics from first to last
-    Then the first topics need no prior knowledge
+    Then the topics go from basic to advanced
+    And the first topics need no prior knowledge
     And later topics build on earlier ones
     And no major beginner area is missing
