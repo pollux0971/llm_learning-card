@@ -4,7 +4,7 @@ deps: [T55]
 touches: [packages/core/src/ingest/, scripts/ingest.ts, packages/core/prompts/ingest/outline.md, packages/core/src/prompt-quality/golden-sets/registry.ts, packages/core/src/prompt-quality/types.ts]
 cpu: light
 budget_usd: 3
-status: todo
+status: review
 owner: worker-claude
 must_catch:
   - 只印大綱的那一步寫了任何東西(分類目錄、categories.yaml、state/、log 以外的檔):場景 2 與單元測試必須紅(跑前跑後整個輸出目錄比對)

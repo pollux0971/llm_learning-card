@@ -1,0 +1,12 @@
+{
+  "set": "ingest.outline",
+  "task": "ingest.cards",
+  "date": "2026-12-02",
+  "model": "gpt-5.6-luna",
+  "provider": "openai",
+  "promptFileGitCommit": "7316106",
+  "mode": "live",
+  "tokens_in": 1227,
+  "tokens_out": 1420,
+  "estimated_cost_usd": 0.0172675
+}
