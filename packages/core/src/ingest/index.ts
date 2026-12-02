@@ -12,3 +12,5 @@ export * from './siblings.js';
 export * from './deps.js';
 export * from './scan.js';
 export * from './topic.js';
+export * from './outline.js';
+export * from './topics-file.js';
