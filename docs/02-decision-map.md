@@ -1814,3 +1814,32 @@ graph TD
   - 每問一次就是一次雲端呼叫,算進每日上限。
   - 08 phase-2 之外,07 多一個 I5 的 phase。
 - **Related**: ADR-002、ADR-010、ADR-032、ADR-075、ADR-077、`contracts/types.md` §7、`features/07-teach-card/phase-6.feature`
+
+## ADR-087 · 無 raw 的科目:先出大綱、使用者確認、再逐主題生成(02 phase-5);大綱不落檔
+
+- **Status**: accepted · 2026-12-02(使用者 `/feature` 確認選 A;技術顧問定取捨並審過,協調者起草)
+- **Context**:
+  1. 使用者原話:想從零學「網路概論」,沒有素材。現在 `--topic` 只能把一個主題拆成 1–5 張卡(`prompts/ingest/topic.md`),做不出「從零開始的學習清單」。
+  2. 使用者選 A:AI 先列大綱,使用者確認或刪掉幾項,之後才生成。
+  3. 相容的既有決定:ADR-002(拉式)、ADR-009(無 raw 由 LLM)、ADR-010(依賴圖排序)、ADR-032(改 prompt 要 golden run)。
+- **Decision**:
+  1. **不動契約。** 不加 `LlmTask`;大綱沿用 `ingest.cards` 的路由(前例:`topic.md` 也用 `ingest.cards`)。新 prompt `packages/core/prompts/ingest/outline.md`,要有 golden set `ingest.outline`、要跑 golden run。
+  2. **大綱不落檔,不新增磁碟格式。**
+     - 第一步:`ingest.ts --category <id> --outline "<科目>"` 印出 8–12 個編號主題(從零、由淺到深),**一個位元組都不寫**(含分類不建)。
+     - 第二步:使用者把印出的文字存成純文字檔、刪掉不要的行,再 `ingest.ts --category <id> --topics-file <檔>`。
+     - 第一步的 stdout 只放 `1. <主題>` 每行一項,說明文字印到 stderr,所以 `> topics.txt` 直接就是可用的主題檔(使用者不用手動複製)。
+     - 檔案每一行一個主題(開頭的編號與符號會去掉);空行與 `#` 開頭的行略過。**這是使用者自己存的純文字,不是契約格式。**
+     - 每個保留的主題照順序走既有的 `--topic` 路徑,所以考題、子卡、依賴圖、同主題不重複(`ingested.json` 的 `topic:` 鍵)都照舊。
+  3. **為什麼不是「`--keep` 再叫一次模型」**:兩次呼叫的大綱可能不同,使用者確認的編號會對到別的主題。把確認的東西交給使用者手上的檔案,「確認的就是生成的」不靠快取。
+  4. **分類不存在**:照 `--file` 的前例,不存在才建、印「新建分類」。與 `--file` 不同的是建出來的分類 `require_raw: false`(否則主題生成會被拒絕)。只在第二步(真的要寫卡)才建;第一步不建。
+  5. **花費與離線**:呼叫前先查日上限(`llm-spend`),已達或算不出來就拒絕;離線就拒絕、不降級(照「Offline ingest refuses rather than degrading」)。
+  6. 大綱呼叫一次 + 每個保留主題一次(照 T55);一份 12 主題的大綱約 13 次呼叫,估算寫進工單 T72。
+- **Alternatives**:
+  - **`--keep 1,2,4-9`、第二步重呼叫模型** —— 不採用:大綱兩次可能不同。
+  - **同一次回應快取在 `state/`** —— 不採用:要新檔,動到契約 §12。
+  - **大綱存成正式檔案(`state/outline.json`)** —— 不採用:新磁碟格式,是硬約定;使用者沒要求。
+- **Consequences**:
+  - 02 多一個 phase-5(T72)。使用者 I4 的第 1 天 = 網路概論卡片第一次生成出來那天;舊的 4 張卡照常留在複習裡。
+  - `12p2` 的步驟比集合,`outline.md` 沒登記 golden 會紅 —— 這是要的。
+  - 優先於 T71。
+- **Related**: ADR-002、ADR-009、ADR-010、ADR-032、`features/02-ingest-pipeline/phase-5.feature`、`docs/tickets/T72-ingest-outline.md`
