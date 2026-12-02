@@ -4,7 +4,7 @@ deps: [T69]
 touches: [apps/teach-card/src/App.svelte, apps/teach-card/src/AskPanel.svelte, apps/teach-card/src/teach-session.ts]
 cpu: heavy
 budget_usd: 3
-status: dispatched
+status: merged
 owner: worker-claude
 must_catch:
   - 答案或錯誤字樣出現的那一刻,答案槽(.ask-panel)沒有完整落在「視窗頂到黏底塊頂」之間 可見那條必須紅(六級縮放 × 360×400 與 360×480 × 長卡與短卡,量 getBoundingClientRect)
