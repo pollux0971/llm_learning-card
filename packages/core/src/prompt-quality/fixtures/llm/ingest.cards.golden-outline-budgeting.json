@@ -1,0 +1,12 @@
+{
+  "task": "ingest.cards",
+  "prompt_contains": "golden: outline-budgeting",
+  "attempt": 1,
+  "response": {
+    "text": "[{\"title\": \"為什麼要管錢:收入與支出的全貌\"}, {\"title\": \"記帳:每個月的錢去了哪\"}, {\"title\": \"預算:先分配再花\"}, {\"title\": \"緊急預備金要存多少\"}, {\"title\": \"複利與時間的力量\"}, {\"title\": \"儲蓄與一般銀行帳戶的選擇\"}, {\"title\": \"債務與利息:信用卡怎麼算\"}, {\"title\": \"保險的基本觀念\"}, {\"title\": \"投資的基本觀念:風險與報酬\"}, {\"title\": \"退休與長期目標的規劃\"}]",
+    "provider": "fake",
+    "model": "recorded",
+    "latency_ms": 0,
+    "provisional": false
+  }
+}

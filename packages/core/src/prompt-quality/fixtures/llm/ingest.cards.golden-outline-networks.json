@@ -1,0 +1,12 @@
+{
+  "task": "ingest.cards",
+  "prompt_contains": "golden: outline-networks",
+  "attempt": 1,
+  "response": {
+    "text": "[{\"title\": \"網路是什麼、能做什麼\"}, {\"title\": \"資料怎麼在網路上傳送:封包與協定\"}, {\"title\": \"網路的分層想法\"}, {\"title\": \"IP 位址與子網路\"}, {\"title\": \"路由:封包怎麼找到路\"}, {\"title\": \"DNS:名字怎麼變成位址\"}, {\"title\": \"TCP 與 UDP:可靠與快速的取捨\"}, {\"title\": \"HTTP 與網頁是怎麼載入的\"}, {\"title\": \"區域網路、Wi-Fi 與乙太網路\"}, {\"title\": \"網路效能:頻寬、延遲與壅塞\"}]",
+    "provider": "fake",
+    "model": "recorded",
+    "latency_ms": 0,
+    "provisional": false
+  }
+}

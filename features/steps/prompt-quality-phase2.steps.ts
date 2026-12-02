@@ -538,7 +538,8 @@ Then('each of the six ingest prompt files is named by exactly one golden set', f
   assert.ok(gate.coverage);
   // 12 phase-2 規格小修(顧問批准):T55 加了 packages/core/prompts/ingest/topic.md,ingest 的 prompt 檔從五個變六個。
   // T65:再加 packages/core/prompts/grading/reteach-short.md(reteach.short)。.feature 的字樣是 ingest 的六個;總數 6 → 7,ingest 底下仍是 6。
-  assert.equal(gate.coverage.scanned.filter((f) => f.startsWith(`${PROMPTS_DIR}/ingest/`)).length, 6);
+  // T72:再加 packages/core/prompts/ingest/outline.md(ingest.outline),ingest 底下 6 → 7。.feature 的字樣「six ingest」是 phase-2 當時的規格,沒改(.feature 不由測試 agent 改);數字以磁碟為準。
+  assert.equal(gate.coverage.scanned.filter((f) => f.startsWith(`${PROMPTS_DIR}/ingest/`)).length, 7);
   // 總數不寫死(每加一個 prompt 就要改一次數字,T68 加 teach/ask.md 時沒人改,這條靜默紅了 9 天):
   // 掃描結果要等於磁碟上 prompts/ 底下所有 .md 的集合——集合由這裡獨立走一遍,不經過 scanPromptFiles。
   const onDisk = readdirSync(PROMPTS_DIR, { recursive: true, withFileTypes: true })

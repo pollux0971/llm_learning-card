@@ -1,0 +1,12 @@
+{
+  "task": "ingest.cards",
+  "prompt_contains": "golden: outline-astronomy",
+  "attempt": 1,
+  "response": {
+    "text": "[{\"title\": \"抬頭看天空:星座與天球座標\"}, {\"title\": \"地球、月球與日夜、四季\"}, {\"title\": \"月相與日食月食\"}, {\"title\": \"太陽系的八大行星\"}, {\"title\": \"太陽:我們的恆星\"}, {\"title\": \"恆星怎麼誕生、發光與死亡\"}, {\"title\": \"銀河系與其他星系\"}, {\"title\": \"光年與宇宙的尺度\"}, {\"title\": \"望遠鏡怎麼觀測天體\"}, {\"title\": \"宇宙的起源與膨脹\"}]",
+    "provider": "fake",
+    "model": "recorded",
+    "latency_ms": 0,
+    "provisional": false
+  }
+}

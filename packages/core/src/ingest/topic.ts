@@ -26,7 +26,7 @@ import type { CardId, LlmRouter } from './types.js';
 
 const TOPIC_TEMPLATE = loadPromptTemplate('topic');
 const TOPIC_CARD_CAP = 5;
-const TOPIC_MAX_CODE_POINTS = 200;
+export const TOPIC_MAX_CODE_POINTS = 200;
 const CLOUD_MESSAGE = 'ingest requires a cloud model,目前偵測不到可用的雲端模型,不會降級到本機模型。';
 
 interface TopicDraft {
@@ -73,7 +73,7 @@ export function isTopicKey(key: string): boolean {
   return key.startsWith('topic:');
 }
 
-function codePointLength(text: string): number {
+export function codePointLength(text: string): number {
   let count = 0;
   for (const _ of text) count += 1;
   return count;

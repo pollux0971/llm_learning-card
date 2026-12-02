@@ -12,6 +12,13 @@
  *   npx tsx scripts/ingest.ts --file <raw file> --out <learning dir> [--category <id>]
  *   npx tsx scripts/ingest.ts --fake --file <raw file> --out <learning dir> [--category <id>]
  *   npx tsx scripts/ingest.ts [--fake] --out <learning dir> [--category <id>] [--topic <文字>]
+ *   npx tsx scripts/ingest.ts [--fake] --out <learning dir> --outline "<科目>"
+ *   npx tsx scripts/ingest.ts [--fake] --out <learning dir> --category <id> --topics-file <檔>
+ *
+ * --outline(T72,只讀的第一步):呼叫一次模型,說明印 stderr、stdout 只放 `1. <主題>` 每行一項,
+ *   一個位元組都不寫(不建分類、不建骨架)。--topics-file:每行一個主題(編號、項目符號、空行、# 註解會去掉),
+ *   最多 20 個,依檔案順序逐主題生成;分類不存在就建(require_raw: false)。
+ *   兩者在第一個模型呼叫前都先查:離線、今日花費(scripts/llm-spend.ts 的退出碼 1 已達上限 / 2 算不出來)。
  *
  * 不給 --file 就是掃描 / 主題跑法(T53):讀 categories.yaml,不建沒設定的分類。
  * --file 仍是刻意的例外:分類不存在才建(require_raw: true,印「新建分類」),已存在不覆寫。
@@ -47,6 +54,7 @@
  *   任何一張卡的考題產生失敗——見 hasQuestionFailures);2 帳本沒驗證過。
  */
 import './_env.js';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, copyFileSync, existsSync, lstatSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parse as yamlParse } from 'yaml';
@@ -54,6 +62,8 @@ import { FakeLlmRouter } from '../packages/core/src/ingest/fake-llm.js';
 import { runIngest, runIngestPipeline } from '../packages/core/src/ingest/ingest.js';
 import { ensureInitialized, listCategories, setCategory } from '../packages/core/src/ingest/init.js';
 import { runIngestScan, type ScanResult } from '../packages/core/src/ingest/scan.js';
+import { runIngestOutline, type SpendFn } from '../packages/core/src/ingest/outline.js';
+import { runIngestTopicsFile } from '../packages/core/src/ingest/topics-file.js';
 import type { LlmRouter } from '../packages/core/src/ingest/types.js';
 import {
   createLiveGatewayRouter,
@@ -171,6 +181,57 @@ async function runScanCli(opts: { useFake: boolean; outDir: string; category?: s
   finishScan(result);
 }
 
+/** 今日花費狀態:跑 scripts/llm-spend.ts --today,取它的退出碼(0 還有預算、1 已達上限、2 算不出來)。 */
+const liveSpendStatus: SpendFn = () => {
+  const r = spawnSync(process.execPath, ['--import', 'tsx', join(ROOT, 'scripts/llm-spend.ts'), '--today'], {
+    cwd: ROOT,
+    stdio: 'ignore',
+    env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'NODE_OPTIONS')),
+  });
+  return r.status === 0 ? 0 : r.status === 1 ? 1 : 2;
+};
+
+function routerFor(useFake: boolean, absOut: string): LlmRouter {
+  return useFake ? new FakeLlmRouter({ fixturesDir: join(ROOT, 'contracts/fixtures/llm') }) : lazyVerifiedRouter(absOut);
+}
+
+async function runOutlineCli(opts: { useFake: boolean; outDir: string; category?: string; subject: string }): Promise<never> {
+  const absOut = resolve(opts.outDir);
+  const result = await runIngestOutline({
+    outDir: absOut,
+    router: routerFor(opts.useFake, absOut),
+    category: opts.category ?? '',
+    subject: opts.subject,
+    spendStatus: opts.useFake ? () => 0 : liveSpendStatus,
+  });
+  process.stdout.write(result.stdout);
+  process.stderr.write(result.stderr);
+  process.exit(result.exitCode);
+}
+
+async function runTopicsFileCli(opts: { useFake: boolean; outDir: string; category?: string; file: string }): Promise<never> {
+  if (opts.category === undefined) {
+    console.error('--topics-file 需要 --category <id>');
+    process.exit(1);
+  }
+  const abs = resolve(opts.file);
+  if (!existsSync(abs) || !lstatSync(abs).isFile()) {
+    console.error(`找不到主題檔:${opts.file}`);
+    process.exit(1);
+  }
+  const absOut = resolve(opts.outDir);
+  const result = await runIngestTopicsFile({
+    outDir: absOut,
+    router: routerFor(opts.useFake, absOut),
+    category: opts.category,
+    text: readFileSync(abs, 'utf8'),
+    levelZeroOnly: opts.useFake,
+    spendStatus: opts.useFake ? () => 0 : liveSpendStatus,
+  });
+  (result.exitCode === 0 ? console.log : console.error)(result.message);
+  process.exit(result.exitCode);
+}
+
 async function main(): Promise<void> {
   const useFake = process.argv.includes('--fake');
   const filePath = arg('--file');
@@ -182,6 +243,16 @@ async function main(): Promise<void> {
     console.error('用法: ingest.ts [--fake] --file <raw file> --out <learning dir> [--category <id>]');
     console.error('  或: ingest.ts [--fake] --out <learning dir> [--category <id>] [--topic <文字>]');
     process.exit(1);
+  }
+
+  if (process.argv.includes('--outline')) {
+    await runOutlineCli({ useFake, outDir, ...(categoryArg !== undefined ? { category: categoryArg } : {}), subject: arg('--outline') ?? '' });
+    return;
+  }
+  const topicsFile = arg('--topics-file');
+  if (process.argv.includes('--topics-file')) {
+    await runTopicsFileCli({ useFake, outDir, ...(categoryArg !== undefined ? { category: categoryArg } : {}), file: topicsFile ?? '' });
+    return;
   }
 
   if (!filePath) {
