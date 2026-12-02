@@ -80,9 +80,20 @@ const apps: AskApp[] = [];
 afterAll(async () => {
   for (const app of apps.splice(0)) await app.close().catch(() => undefined);
 });
-async function open(opts: Parameters<typeof openAskApp>[0] = {}): Promise<AskApp> {
+/** 整個 describe 共用的瀏覽器(beforeAll 或 `app ??=`):由那個 describe 自己的 afterAll 關;檔案結束的 afterAll 只是兜底。 */
+async function openShared(opts: Parameters<typeof openAskApp>[0] = {}): Promise<AskApp> {
   const app = await openAskApp(opts);
   apps.push(app);
+  return app;
+}
+/** 在 `it` 裡開的瀏覽器:那個測試一結束就關(不拖到檔案結束;fix-chrome-leak)。不能在 beforeAll / 共用的地方用,那種用 openShared。 */
+async function open(opts: Parameters<typeof openAskApp>[0] = {}): Promise<AskApp> {
+  const app = await openShared(opts);
+  onTestFinished(async () => {
+    await app.close().catch(() => undefined);
+    const i = apps.indexOf(app);
+    if (i >= 0) apps.splice(i, 1);
+  });
   return app;
 }
 
@@ -94,8 +105,9 @@ const disabledOf = (page: AskApp['page'], find: string): Promise<boolean | null>
 describe('T69 問 AI:輸入、送出、回答顯示在卡下面(360 × 480)', () => {
   let app: AskApp;
   beforeAll(async () => {
-    app = await open({ viewport: WIDE });
+    app = await openShared({ viewport: WIDE });
   });
+  afterAll(async () => { await app?.close().catch(() => undefined); });
 
   it('輸入框:單行 input、placeholder「問這張卡…」、在捲動區裡、在內文之後、在捲動區(.hud-body)裡(位置不限:按鈕列上或下都可,顧問 2026-11-27 撤回位置限制);旁邊有字是「問」的按鈕', async () => {
     await loadCard(app.page);
@@ -311,8 +323,9 @@ describe('T69 問 AI:輸入、送出、回答顯示在卡下面(360 × 480)', ()
 describe('T69 問 AI:建議亮哪顆按鈕(360 × 480,長卡、有未學先備)', () => {
   let app: AskApp;
   beforeAll(async () => {
-    app = await open({ viewport: WIDE, tall: true, prereq: true });
+    app = await openShared({ viewport: WIDE, tall: true, prereq: true });
   });
+  afterAll(async () => { await app?.close().catch(() => undefined); });
 
   const CASES: [string, AskReply, string][] = [
     ['continue → 亮「下一個」', { answer: 'A-next', suggestion: 'continue', highlight: 'next', followups: ['追問'] }, '下一個'],
@@ -591,8 +604,9 @@ describe('T69 問 AI:版面(360 × 400,長卡,每個縮放層)', () => {
   };
   let app: AskApp;
   beforeAll(async () => {
-    app = await open({ viewport: SMALL, tall: true, prereq: true });
+    app = await openShared({ viewport: SMALL, tall: true, prereq: true });
   });
+  afterAll(async () => { await app?.close().catch(() => undefined); });
 
   it.each(LEVELS)('縮放 %d:回答、追問、暫定、複習基礎那一行都出現之後,沒有橫向捲動;按鈕矩形差 0(頂與底);捲到底黏底距離 ≤ 2;按鈕沒被蓋住', async (level) => {
     await app.page.evaluate(`(() => { localStorage.setItem('lc-teach-zoom', ${JSON.stringify(String(level))}); return true; })()`);
@@ -651,9 +665,10 @@ describe('T69 問 AI:鍵盤(輸入框的 Enter、打字不觸發快捷鍵、拿�
   let app: AskApp;
   let real: RealInput;
   beforeAll(async () => {
-    app = await open({ viewport: WIDE });
+    app = await openShared({ viewport: WIDE });
     real = await RealInput.attach(app.page.url);
   });
+  afterAll(async () => { await app?.close().catch(() => undefined); });
   afterAll(() => real?.close());
 
   const send = (method: string, params: Record<string, unknown>): Promise<void> => (real as unknown as { send(m: string, p: Record<string, unknown>): Promise<void> }).send(method, params);

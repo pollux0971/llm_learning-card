@@ -71,9 +71,20 @@ const apps: AskApp[] = [];
 afterAll(async () => {
   for (const app of apps.splice(0)) await app.close().catch(() => undefined);
 });
-async function open(opts: Parameters<typeof openAskApp>[0]): Promise<AskApp> {
+/** 整個 describe 共用的瀏覽器(beforeAll 或 `app ??=`):由那個 describe 自己的 afterAll 關;檔案結束的 afterAll 只是兜底。 */
+async function openShared(opts: Parameters<typeof openAskApp>[0]): Promise<AskApp> {
   const app = await openAskApp(opts);
   apps.push(app);
+  return app;
+}
+/** 在 `it` 裡開的瀏覽器:那個測試一結束就關(不拖到檔案結束;fix-chrome-leak)。不能在 beforeAll / 共用的地方用,那種用 openShared。 */
+async function open(opts: Parameters<typeof openAskApp>[0]): Promise<AskApp> {
+  const app = await openShared(opts);
+  onTestFinished(async () => {
+    await app.close().catch(() => undefined);
+    const i = apps.indexOf(app);
+    if (i >= 0) apps.splice(i, 1);
+  });
   return app;
 }
 const setZoom = (page: AskApp['page'], level: number): Promise<boolean> => page.evaluate<boolean>(`(() => { localStorage.setItem('lc-teach-zoom', ${JSON.stringify(String(level))}); return true; })()`);
@@ -159,7 +170,8 @@ for (const [vname, viewport] of VIEWPORTS) {
   for (const [cname, tall] of [['長卡', true], ['短卡', false]] as const) {
     describe(`T70 a/b 答案、問中、錯誤字樣出現就看得到(${vname}、${cname})`, () => {
       let app: AskApp | undefined;
-      const get = async (): Promise<AskApp> => (app ??= await open({ viewport, tall }));
+      afterAll(async () => { await app?.close().catch(() => undefined); });
+      const get = async (): Promise<AskApp> => (app ??= await openShared({ viewport, tall }));
 
       it.each(LEVELS)('縮放 %d:a2 問中 → a 答案;每一刻槽整個在可見區(頂 ~ 黏底塊頂),「問中…」那行字也看得到', async (level) => {
         const a = await get();
@@ -610,8 +622,9 @@ describe('T70 g2 深入狀態行整個在 .dock 矩形內(容差 1 px),整個看
     for (const where of ['bottom', 'top'] as const) {
       describe(`${vname}、捲到${where === 'bottom' ? '底' : '頂'}`, () => {
         let app: AskApp | undefined;
+        afterAll(async () => { await app?.close().catch(() => undefined); });
         it.each(LEVELS)('縮放 %d:是 .dock 內的元素;矩形與字整個在視窗內、整個在 .dock 矩形內(≤1px)、自己有不透明底、字不被切;中心點點到的就是它', async (level) => {
-          app ??= await open({ viewport, tall: true });
+          app ??= await openShared({ viewport, tall: true });
           const a = app;
           await setZoom(a.page, level);
           await loadCard(a.page);
