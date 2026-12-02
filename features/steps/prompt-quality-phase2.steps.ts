@@ -12,7 +12,7 @@ import { Given, When, Then, Before, After } from '@cucumber/cucumber';
 import { strict as assert } from 'node:assert';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import type { LearningWorld } from './_world.js';
 import { checkPhase3NoDirectory } from './ingest-phase3.steps.js';
 import { LlmRouterImpl } from '../../packages/core/src/llm/index.js';
@@ -539,7 +539,14 @@ Then('each of the six ingest prompt files is named by exactly one golden set', f
   // 12 phase-2 規格小修(顧問批准):T55 加了 packages/core/prompts/ingest/topic.md,ingest 的 prompt 檔從五個變六個。
   // T65:再加 packages/core/prompts/grading/reteach-short.md(reteach.short)。.feature 的字樣是 ingest 的六個;總數 6 → 7,ingest 底下仍是 6。
   assert.equal(gate.coverage.scanned.filter((f) => f.startsWith(`${PROMPTS_DIR}/ingest/`)).length, 6);
-  assert.equal(gate.coverage.scanned.length, 7);
+  // 總數不寫死(每加一個 prompt 就要改一次數字,T68 加 teach/ask.md 時沒人改,這條靜默紅了 9 天):
+  // 掃描結果要等於磁碟上 prompts/ 底下所有 .md 的集合——集合由這裡獨立走一遍,不經過 scanPromptFiles。
+  const onDisk = readdirSync(PROMPTS_DIR, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.md'))
+    .map((e) => `${PROMPTS_DIR}/${relative(PROMPTS_DIR, join(e.parentPath, e.name)).split(sep).join('/')}`)
+    .sort();
+  assert.ok(onDisk.length >= 6, `磁碟上只找到 ${onDisk.length} 個 prompt 檔,走訪本身壞了`);
+  assert.deepEqual([...gate.coverage.scanned].sort(), onDisk);
   assert.deepEqual(gate.coverage.unregistered, []);
   assert.deepEqual(gate.coverage.missing, []);
   assert.deepEqual(gate.coverage.duplicated, []);
