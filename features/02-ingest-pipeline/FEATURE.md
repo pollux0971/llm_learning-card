@@ -63,7 +63,7 @@ npx tsx scripts/ingest.ts --fake --file contracts/fixtures/raw/security-basics.m
 | 2 | 考題、level 1、依賴圖 | I1 | done | 2026-09-03 |
 | 3 | require_raw、無 raw 生成、增量與 stale | I4 | done | 2026-10-26 |
 | 4 | level 1 子卡生成時看得到同分類的其他卡(`already_covered`,T18) | 不綁整合點 | done | 2026-10-17 |
-| 5 | 無 raw 的科目:先出大綱、使用者確認或刪減、再逐主題生成(T72,ADR-087) | 不綁整合點 | todo | |
+| 5 | 無 raw 的科目:先出大綱、使用者確認或刪減、再逐主題生成(T72,ADR-087) | 不綁整合點 | done | 2026-12-03 |
 
 ## 驗收方式
 

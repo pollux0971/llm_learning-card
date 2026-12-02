@@ -4,9 +4,9 @@
 
 | 欄位 | 值 |
 |---|---|
-| 已完成 | phase-3(2026-10-26:require_raw 拒絕、掃描與增量、stale / source_missing 旗標、`--file` 不覆寫、無 raw 時從主題生成;工單 T53 與 T55,-5b 驗收,變異 T53 87.48%、T55 85.01%〔全分母〕,真 cucumber phase-3 8/8,golden ingest.topic 顧問評 5/5、5/4、4/5;證據見 docs/reviews/acceptance-T53.md 與 acceptance-T55.md)。phase-4(2026-10-17:子卡生成時看得到同分類其他卡 `already_covered`、`--overlap-siblings`、非資安泛化 golden 輸入;工單 T18,-ed 驗收無阻擋項,真 cucumber @phase-4 5/5,Stryker 93.04%,golden 第 1 輪六個輸入技術顧問評 5/5,證據見 docs/reviews/acceptance-T18.md 與 T18-2026-10-17.md)。phase-1(2026-09-03)、phase-2(2026-09-03) |
+| 已完成 | phase-5(2026-12-03:`--outline` 只印 8–12 個由淺到深的主題、一個位元組都不寫;`--topics-file` 逐行逐主題生成、已生成過略過、新分類 `require_raw: false`、離線與日上限呼叫前攔下;工單 T72,-1d 驗收兩輪,變異 88.59%〔outline.ts 91.06、topics-file.ts 87.40〕,cucumber @phase-5 8/8,golden ingest.outline 顧問評 5/4×3,`@manual` 網路概論大綱顧問判通過;證據見 docs/reviews/acceptance-T72.md;連帶修 t69/t70 渲染測試的 Chrome 洩漏〔單檔峰值 838→14〕)。phase-3(2026-10-26:require_raw 拒絕、掃描與增量、stale / source_missing 旗標、`--file` 不覆寫、無 raw 時從主題生成;工單 T53 與 T55,-5b 驗收,變異 T53 87.48%、T55 85.01%〔全分母〕,真 cucumber phase-3 8/8,golden ingest.topic 顧問評 5/5、5/4、4/5;證據見 docs/reviews/acceptance-T53.md 與 acceptance-T55.md)。phase-4(2026-10-17:子卡生成時看得到同分類其他卡 `already_covered`、`--overlap-siblings`、非資安泛化 golden 輸入;工單 T18,-ed 驗收無阻擋項,真 cucumber @phase-4 5/5,Stryker 93.04%,golden 第 1 輪六個輸入技術顧問評 5/5,證據見 docs/reviews/acceptance-T18.md 與 T18-2026-10-17.md)。phase-1(2026-09-03)、phase-2(2026-09-03) |
 | 進行中 | 無 |
-| 下一個 | phase-5(無 raw 科目的大綱,T72 顧問已審過;使用者 2026-12-02 `/feature` 確認,ADR-087) |
+| 下一個 | 無(02 全部 phase done) |
 
 ## Gate
 
