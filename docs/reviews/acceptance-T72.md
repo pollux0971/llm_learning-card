@@ -217,3 +217,10 @@
 ## 13. 結論(第二輪)
 
 **通過。** 變異 88.59% ≥ 80%;基準、cucumber、12p2 全綠;補測檔只含一個新檔、作者與寫入檢查過;受保護檔與實作 0 行改動;learning/ 前後相同。存活者無一是功能錯誤;§11 的小缺口 1(新分類與既有分類並存)建議之後補一條。golden **真呼叫**可由協調者排(須先確認 `outline.md` 沒有未提交修改、前後記 llm-spend,見工單「花費」)。
+
+## 11. @manual 與 golden 評分(顧問 2026-12-02 判)
+
+- **@manual** 場景 The outline for computer networks reads like a real beginner course:**過**(顧問 2026-12-02 判)。理由:第一項不需要先備知識;IP 在分層模型之後、路由在 IP 之後、TCP/UDP 在路由之後,後面的項目建立在前面的上面;入門該有的區塊(分層、定址、路由、傳輸、應用、安全)都在。
+- **golden ingest.outline 2026-12-02**:live 一輪 3 次,gpt-5.6-luna,進 1227 出 1420,約 US$0.0173;評分 5/4、5/4、5/4,不改 `outline.md`。明細見 `packages/core/src/prompt-quality/golden/ingest.outline/2026-12-02/SCORES.md`。
+- **之後補(不擋)**:`topics-file.ts` 約 133 行「已有別的 require_raw:true 分類時建新分類」沒測;`generateFromTopic` 丟錯的 catch(約 186–187 行)沒測。
+- **之後觀察**:綁在一起的大綱主題,生成卡片後會不會超過 5 張被截掉。
