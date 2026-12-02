@@ -73,6 +73,7 @@ for (const [name, opts] of SETUPS) {
       app = await openAskApp(opts);
       apps.push(app);
     });
+    afterAll(async () => { await app?.close().catch(() => undefined); });
 
     it('送出後第一幀(問中…)為基準:等待中 / 答案出現後 / 再問的等待中 / 錯誤字樣,按鈕列(下一個、換類別、深入這個、問)矩形差 0、內容總高度不變', async () => {
       await loadCard(app.page);

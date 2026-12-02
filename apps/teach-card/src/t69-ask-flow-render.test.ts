@@ -40,9 +40,20 @@ const apps: AskApp[] = [];
 afterAll(async () => {
   for (const app of apps.splice(0)) await app.close().catch(() => undefined);
 });
-async function open(opts: Parameters<typeof openAskApp>[0] = { viewport: WIDE }): Promise<AskApp> {
+/** 整個 describe 共用的瀏覽器(beforeAll 或 `app ??=`):由那個 describe 自己的 afterAll 關;檔案結束的 afterAll 只是兜底。 */
+async function openShared(opts: Parameters<typeof openAskApp>[0] = { viewport: WIDE }): Promise<AskApp> {
   const app = await openAskApp(opts);
   apps.push(app);
+  return app;
+}
+/** 在 `it` 裡開的瀏覽器:那個測試一結束就關(不拖到檔案結束;fix-chrome-leak)。不能在 beforeAll / 共用的地方用,那種用 openShared。 */
+async function open(opts: Parameters<typeof openAskApp>[0] = { viewport: WIDE }): Promise<AskApp> {
+  const app = await openShared(opts);
+  onTestFinished(async () => {
+    await app.close().catch(() => undefined);
+    const i = apps.indexOf(app);
+    if (i >= 0) apps.splice(i, 1);
+  });
   return app;
 }
 const disabledOf = (page: AskApp['page'], find: string): Promise<boolean | null> => page.evaluate<boolean | null>(`(() => { const el = ${find}; return el ? el.disabled : null; })()`);
