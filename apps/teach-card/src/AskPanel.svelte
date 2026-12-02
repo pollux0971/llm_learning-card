@@ -1,13 +1,30 @@
 <script lang="ts">
   import HudButton from '@learning/ui-shared/hud/HudButton.svelte';
   import HudField from '@learning/ui-shared/hud/HudField.svelte';
-  import { ASKING_MESSAGE, ASK_DEEPEN_MESSAGE, ASK_PROVISIONAL, ASK_REVIEW_BASICS, type TeachView } from './teach-session.js';
+  import { ASKING_MESSAGE, ASK_PROVISIONAL, ASK_REVIEW_BASICS, type TeachView } from './teach-session.js';
 
   let { view, onask }: { view: TeachView; onask: (question: string) => void } = $props();
 
   let draft = $state('');
   const disabled = $derived(!view.canAsk);
-  const statusText = $derived(view.generating ? ASK_DEEPEN_MESSAGE : view.asking ? ASKING_MESSAGE : undefined);
+  let slotEl: HTMLElement | undefined = $state();
+  // 只在狀態轉換那一刻捲一次:空 → 問中、問中 → 答案或錯誤。輪詢、重拉拿到同樣狀態(同一個 view.ask 物件)不捲。
+  let seenAsking = false;
+  let seenKey = '';
+
+  $effect(() => {
+    const asking = view.asking;
+    const shown = view.ask;
+    const el = slotEl;
+    // view 每次重拉都是新物件(深層代理也不同),所以用內容當鑰匙,不比物件身分。
+    const key = shown === undefined ? '' : shown.kind === 'error' ? `e:${shown.error}:${shown.text}` : `a:${shown.answer}`;
+    const becameAsking = asking && !seenAsking;
+    if (becameAsking) seenKey = '';
+    const becameShown = key !== '' && key !== seenKey;
+    seenAsking = asking;
+    seenKey = key;
+    if (el && (becameAsking || becameShown)) el.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  });
 
   function submitDraft(): void {
     if (disabled) return;
@@ -33,21 +50,21 @@
 
 <section class="ask">
   <div class="row">
-    <!-- 狀態字蓋在輸入框裡面(輸入框停用時才出現):不佔高度,出現、消失都不推動下面的按鈕。 -->
-    <div class="field" class:busy={statusText !== undefined}>
+    <div class="field">
       <HudField>
         <input type="text" placeholder="問這張卡…" bind:value={draft} {disabled} onkeydown={onKeydown} autocomplete="off" />
       </HudField>
-      {#if statusText !== undefined}
-        <p class="status">{statusText}</p>
-      {/if}
     </div>
     <HudButton onclick={submitDraft} {disabled}>問</HudButton>
   </div>
   <!-- 答案槽:平時 0 高(不在畫面上);送出那一刻展開成固定高度,之後等待、回答、錯誤、再問都不再變高,換卡才收。太長在槽裡捲。 -->
   {#if view.asking || view.ask}
-  <div class="answer-slot">
-  {#if view.ask}
+  <div class="answer-slot" bind:this={slotEl}>
+  {#if view.asking && !view.ask}
+    <div class="ask-panel">
+      <p class="asking">{ASKING_MESSAGE}</p>
+    </div>
+  {:else if view.ask}
     <div class="ask-panel">
       {#if view.ask.kind === 'error'}
         <p class="error">{view.ask.text}</p>
@@ -76,14 +93,27 @@
 <style>
   .ask {
     /* 輸入列與答案槽都在捲動區、按鈕列之前。 */
+    position: relative;
     margin: 0;
     min-width: 0;
   }
   .answer-slot {
     box-sizing: border-box;
-    height: 4.5rem;
+    position: relative;
+    height: clamp(72px, 40vh, 240px);
     margin-top: 0.4rem;
     min-width: 0;
+  }
+  /* 槽下緣漸層:內容在槽內捲時不把字切在中間。顏色只用 --hud-* 變數。 */
+  .answer-slot::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1rem;
+    background: linear-gradient(to bottom, var(--hud-panel), var(--hud-solid));
+    pointer-events: none;
   }
   .row {
     display: flex;
@@ -108,22 +138,6 @@
     flex: 1 1 auto;
     min-width: 0;
   }
-  .status {
-    position: absolute;
-    inset: 0 0.6rem 0 calc(0.6rem + 1px);
-    display: flex;
-    align-items: center;
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--hud-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    pointer-events: none;
-  }
-  .field.busy :global(input::placeholder) {
-    color: transparent;
-  }
   .ask-panel {
     box-sizing: border-box;
     height: 100%;
@@ -131,10 +145,12 @@
     overflow-y: auto;
     min-width: 0;
     padding-top: 0.4rem;
+    padding-bottom: 0.8rem;
     border-top: 1px solid var(--hud-line);
     color: var(--hud-text);
     overflow-wrap: anywhere;
   }
+  .asking,
   .answer,
   .error,
   .note {
