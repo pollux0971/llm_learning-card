@@ -67,6 +67,7 @@ export interface GoldenInput {
 export type GoldenSetId =
   | 'ingest.cards'
   | 'ingest.topic'
+  | 'ingest.outline'
   | 'ingest.children'
   | 'ingest.regenerate'
   | 'ingest.questions'

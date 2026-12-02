@@ -247,6 +247,33 @@ const INGEST_TOPIC: GoldenSet = {
   inputs: loadTopicFixtures().map(topicInput),
 };
 
+/**
+ * T72:無 raw 科目的大綱。輸入是測試 agent 寫的一行科目(fixtures/golden-outline/subjects.json),
+ * 不取自 raw/。header 自己組(golden / subject 各一行),不 import ingest/。
+ */
+interface OutlineFixture {
+  key: string;
+  subject: string;
+}
+
+function loadOutlineFixtures(): OutlineFixture[] {
+  const path = join(ROOT, 'packages/core/src/prompt-quality/fixtures/golden-outline/subjects.json');
+  return JSON.parse(readFileSync(path, 'utf8')) as OutlineFixture[];
+}
+
+function outlineInput(item: OutlineFixture): GoldenInput {
+  const id = `outline-${item.key}`;
+  return { id, prompt: block([`golden: ${id}`, `subject: ${item.subject}`], item.subject) };
+}
+
+const INGEST_OUTLINE: GoldenSet = {
+  id: 'ingest.outline',
+  // 契約 §7 沒有新任務。大綱跟拆卡一樣走 ingest.cards,模板是 outline.md。
+  task: 'ingest.cards',
+  promptFile: `${PROMPTS_DIR}/ingest/outline.md`,
+  inputs: loadOutlineFixtures().map(outlineInput),
+};
+
 const INGEST_CHILDREN: GoldenSet = {
   id: 'ingest.children',
   // generateChildren 用的是 'ingest.cards'——契約 §7 沒有 ingest.children 這個任務。
@@ -384,6 +411,7 @@ const SELFTEST: GoldenSet = {
 const REGISTRY: Partial<Record<GoldenSetId, GoldenSet>> = {
   'ingest.cards': INGEST_CARDS,
   'ingest.topic': INGEST_TOPIC,
+  'ingest.outline': INGEST_OUTLINE,
   'ingest.children': INGEST_CHILDREN,
   'ingest.regenerate': INGEST_REGENERATE,
   'ingest.questions': INGEST_QUESTIONS,
@@ -397,6 +425,7 @@ const REGISTRY: Partial<Record<GoldenSetId, GoldenSet>> = {
 export const REAL_TASK_GOLDEN_SET_IDS: readonly GoldenSetId[] = [
   'ingest.cards',
   'ingest.topic',
+  'ingest.outline',
   'ingest.children',
   'ingest.regenerate',
   'ingest.questions',
